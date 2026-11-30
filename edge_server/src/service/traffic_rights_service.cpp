@@ -78,12 +78,14 @@ bool TrafficRightsService::handleRequest(
     {
         std::string promoted_holder;
         std::string promoted_request_id;
+        int64_t promoted_epoch = 0;
         if(!broker.cancelOrRelease(
             request.request_id,
             "TRAFFIC_RIGHT",
             request.resource_id,
             promoted_holder,
-            promoted_request_id))
+            promoted_request_id,
+            promoted_epoch))
         {
             response.result = "REJECTED";
             response.reason = "lease not found";
@@ -99,6 +101,7 @@ bool TrafficRightsService::handleRequest(
             promoted.robot_id = promoted_holder;
             promoted.resource_id = request.resource_id;
             promoted.result = "GRANTED";
+            promoted.epoch = promoted_epoch;
             promoted.queue_seq = 0;
             publishResponse(promoted);
         }
@@ -151,18 +154,21 @@ void TrafficRightsService::expiryLoop()
 
             std::string promoted_holder;
             std::string promoted_request_id;
+            int64_t promoted_epoch = 0;
             if(broker.cancelOrRelease(
                 lease.request_id,
                 lease.resource_type,
                 lease.resource_id,
                 promoted_holder,
-                promoted_request_id) && !promoted_request_id.empty())
+                promoted_request_id,
+                promoted_epoch) && !promoted_request_id.empty())
             {
                 TrafficRightsResponse promoted;
                 promoted.request_id = promoted_request_id;
                 promoted.robot_id = promoted_holder;
                 promoted.resource_id = lease.resource_id;
                 promoted.result = "GRANTED";
+                promoted.epoch = promoted_epoch;
                 promoted.queue_seq = 0;
                 publishResponse(promoted);
             }

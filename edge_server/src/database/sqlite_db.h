@@ -46,7 +46,7 @@ public:
 
     // traffic resource lease
     bool TryGrantLease(const ResourceLease& lease, bool& granted, int& queue_seq);
-    bool CancelOrReleaseLease(const std::string& request_id, const std::string& resource_type, const std::string& resource_id, std::string& promoted_holder, std::string& promoted_request_id);
+    bool CancelOrReleaseLease(const std::string& request_id, const std::string& resource_type, const std::string& resource_id, std::string& promoted_holder, std::string& promoted_request_id, int64_t& promoted_epoch);
     bool ExpireLeases(const std::string& now, std::vector<ResourceLease>& expired);
 
 private:

@@ -58,7 +58,8 @@ void TrafficGate::onFeedback(const geometry_msgs::msg::PoseStamped& pose)
         auto& ctx = m_gates[gate.resource_id];
         ctx.resource_id = gate.resource_id;
 
-        if(inside && !ctx.inside_prev && !ctx.already_handled)
+        if(inside && !ctx.inside_prev &&
+           (ctx.state == "IDLE" || ctx.state == "RELEASED"))
         {
             auto axis = longAxis(gate.polygon);
             auto center = centroid(gate.polygon);
@@ -79,7 +80,6 @@ void TrafficGate::onFeedback(const geometry_msgs::msg::PoseStamped& pose)
             {
                 sendRequest(gate.resource_id, "RELEASE");
                 ctx.state = "RELEASED";
-                ctx.already_handled = true;
             }
         }
 
@@ -109,12 +109,25 @@ void TrafficGate::onResponse(const TrafficResponse& response)
         }
         else if(ctx.state == "WAITING")
         {
+            ctx.pending_resume = true;
             if(m_has_active_goal)
             {
-                m_navigation->navigateToPose(m_active_goal);
+                if(m_navigation->navigateToPose(m_active_goal))
+                {
+                    ctx.pending_resume = false;
+                    ctx.state = "RESUMING";
+                    RCLCPP_INFO(m_node->get_logger(), "traffic granted while waiting, resume D resource=%s", response.resource_id.c_str());
+                }
+                else
+                {
+                    RCLCPP_WARN(m_node->get_logger(), "traffic granted while waiting, resume deferred resource=%s", response.resource_id.c_str());
+                }
             }
-            ctx.state = "RESUMING";
-            RCLCPP_INFO(m_node->get_logger(), "traffic granted while waiting, resume D resource=%s", response.resource_id.c_str());
+            else
+            {
+                ctx.pending_resume = false;
+                ctx.state = "RESUMING";
+            }
         }
     }
     else if(response.result == "PENDING" || response.result == "REJECTED")
@@ -149,6 +162,19 @@ void TrafficGate::onNavigationResult(bool success)
                 RCLCPP_INFO(m_node->get_logger(), "traffic wait pose sent resource=%s", resource_id.c_str());
             }
         }
+        else if(ctx.state == "WAITING" && ctx.pending_resume)
+        {
+            ctx.pending_resume = false;
+            if(m_has_active_goal && m_navigation->navigateToPose(m_active_goal))
+            {
+                ctx.state = "RESUMING";
+                RCLCPP_INFO(m_node->get_logger(), "traffic resume D resource=%s", resource_id.c_str());
+            }
+            else
+            {
+                ctx.pending_resume = true;
+            }
+        }
         else if(ctx.state == "RESUMING")
         {
             ctx.state = "HELD";
@@ -159,12 +185,22 @@ void TrafficGate::onNavigationResult(bool success)
 void TrafficGate::onTaskFinished(bool success)
 {
     (void)success;
-    releaseAll();
 }
 
 void TrafficGate::onTaskCancelled()
 {
     releaseAll();
+}
+
+bool TrafficGate::isAwaitingTraffic() const
+{
+    for(const auto& [resource_id, ctx] : m_gates)
+    {
+        (void)resource_id;
+        if(ctx.state == "CANCELING" || ctx.state == "WAITING")
+            return true;
+    }
+    return false;
 }
 
 void TrafficGate::retryTick()

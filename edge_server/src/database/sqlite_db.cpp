@@ -1686,7 +1686,8 @@ bool SQLiteDB::CancelOrReleaseLease(
     const std::string& resource_type,
     const std::string& resource_id,
     std::string& promoted_holder,
-    std::string& promoted_request_id)
+    std::string& promoted_request_id,
+    int64_t& promoted_epoch)
 {
     std::lock_guard<std::mutex> lock(m_Mu);
     if(!m_pDB)
@@ -1748,7 +1749,7 @@ bool SQLiteDB::CancelOrReleaseLease(
     if(state == "GRANTED" || state == "HELD")
     {
         const char* frontSql = R"(
-            SELECT request_id, holder_robot_id, lease_ttl_sec
+            SELECT request_id, holder_robot_id, lease_ttl_sec, epoch
             FROM tbl_resource_lease
             WHERE resource_type=? AND resource_id=? AND state='PENDING'
             ORDER BY queue_seq ASC
@@ -1767,6 +1768,7 @@ bool SQLiteDB::CancelOrReleaseLease(
             promoted_request_id = reinterpret_cast<const char*>(sqlite3_column_text(frontStmt, 0));
             promoted_holder = reinterpret_cast<const char*>(sqlite3_column_text(frontStmt, 1));
             double ttl = sqlite3_column_double(frontStmt, 2);
+            promoted_epoch = sqlite3_column_int64(frontStmt, 3);
             sqlite3_finalize(frontStmt);
 
             const char* promoteSql = R"(

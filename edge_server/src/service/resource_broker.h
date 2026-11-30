@@ -17,7 +17,8 @@ public:
         const std::string& resource_type,
         const std::string& resource_id,
         std::string& promoted_holder,
-        std::string& promoted_request_id);
+        std::string& promoted_request_id,
+        int64_t& promoted_epoch);
     bool expireLeases(const std::string& now, std::vector<ResourceLease>& expired);
 };
 

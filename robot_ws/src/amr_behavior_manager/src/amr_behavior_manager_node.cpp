@@ -248,6 +248,12 @@ public:
                 m_bt_nav_active = false;
                 if(m_traffic_gate)
                     m_traffic_gate->onNavigationResult(success);
+
+                bool traffic_hold =
+                    m_traffic_gate && m_traffic_gate->isAwaitingTraffic();
+                if(traffic_hold)
+                    return;
+
                 if(m_returning_home)
                     onReturnHomeResult(success);
                 else
@@ -620,6 +626,9 @@ private:
             get_logger(),
             "return home x=%.2f y=%.2f yaw=%.2f",
             m_home_pose->x, m_home_pose->y, m_home_pose->yaw);
+
+        if(m_traffic_gate)
+            m_traffic_gate->onGoalStarted(goal);
 
         if(!m_nav_client->navigateToPose(goal))
         {

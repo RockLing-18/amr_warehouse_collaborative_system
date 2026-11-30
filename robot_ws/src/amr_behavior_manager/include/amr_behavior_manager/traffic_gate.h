@@ -34,6 +34,7 @@ public:
     void onNavigationResult(bool success);
     void onTaskFinished(bool success);
     void onTaskCancelled();
+    bool isAwaitingTraffic() const;
 
 private:
     struct GateContext
@@ -44,7 +45,7 @@ private:
         std::string state = "IDLE";
         std::string entry_side;
         bool inside_prev = false;
-        bool already_handled = false;
+        bool pending_resume = false;
         geometry_msgs::msg::PoseStamped wait_pose;
         rclcpp::Time last_request_at;
     };
