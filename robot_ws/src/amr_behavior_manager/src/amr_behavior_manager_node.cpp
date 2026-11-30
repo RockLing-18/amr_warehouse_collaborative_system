@@ -529,8 +529,6 @@ private:
         {
             m_task_state = "INTERRUPTED";
             publishTaskEvent("CARRY_ABORTED", "INTERRUPTED", m_current_goods, m_request_id, "NAVIGATION_FAILED");
-            if(m_traffic_gate)
-                m_traffic_gate->onTaskFinished(false);
             return;
         }
 
@@ -575,8 +573,6 @@ private:
                     return;
 
                 publishTaskEvent("CARRY_COMPLETED", "TRANSPORTING", m_current_goods, m_request_id, "");
-                if(m_traffic_gate)
-                    m_traffic_gate->onTaskFinished(true);
                 m_current_goods.clear();
                 if(m_edge_online)
                 {

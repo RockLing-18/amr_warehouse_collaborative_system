@@ -282,7 +282,7 @@ void TrafficGate::sendRequest(const std::string& resource_id, const std::string&
     request.resource_id = resource_id;
     request.epoch = it->second.epoch;
     request.eta_sec = 0.0;
-    request.lease_ttl_sec = 60.0;
+    request.lease_ttl_sec = 180.0;
     m_request_pub->publish(request);
 }
 
