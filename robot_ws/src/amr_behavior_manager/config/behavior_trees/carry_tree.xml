@@ -6,9 +6,9 @@
         <Sequence>
           <GoodsApproved/>
           <TrafficGranted/>
-          <NavigateToPose/>
+          <NavigateToPose goal="{pickup_goal}"/>
           <Grasp/>
-          <NavigateToPose/>
+          <NavigateToPose goal="{dropoff_goal}"/>
           <Place/>
           <Report/>
         </Sequence>

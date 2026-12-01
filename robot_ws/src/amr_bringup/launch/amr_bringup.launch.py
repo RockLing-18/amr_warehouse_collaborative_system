@@ -7,7 +7,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution):
+def _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree):
     use_sim_time_bool = use_sim_time.lower() == "true"
     launch_nav2_bool = launch_nav2.lower() == "true"
     use_bt_execution_bool = use_bt_execution.lower() == "true"
@@ -40,6 +40,7 @@ def _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution):
             {
                 "use_sim_time": use_sim_time_bool,
                 "use_bt_execution": use_bt_execution_bool,
+                "bt_tree": bt_tree,
             },
         ],
         output="screen",
@@ -67,6 +68,7 @@ def launch_setup(context):
     use_sim_time = LaunchConfiguration("use_sim_time").perform(context)
     launch_nav2 = LaunchConfiguration("launch_nav2").perform(context)
     use_bt_execution = LaunchConfiguration("use_bt_execution").perform(context)
+    bt_tree = LaunchConfiguration("bt_tree").perform(context)
     separate_terminals = LaunchConfiguration("separate_terminals").perform(context)
 
     if separate_terminals.lower() == "true":
@@ -85,12 +87,14 @@ def launch_setup(context):
                     launch_nav2,
                     "--use-bt-execution",
                     use_bt_execution,
+                    "--bt-tree",
+                    bt_tree,
                 ],
                 output="screen",
             )
         ]
 
-    return _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution)
+    return _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree)
 
 
 def generate_launch_description():
@@ -100,6 +104,7 @@ def generate_launch_description():
             DeclareLaunchArgument("use_sim_time", default_value="true"),
             DeclareLaunchArgument("launch_nav2", default_value="false"),
             DeclareLaunchArgument("use_bt_execution", default_value="false"),
+            DeclareLaunchArgument("bt_tree", default_value="nav_leg"),
             DeclareLaunchArgument("separate_terminals", default_value="false"),
             OpaqueFunction(function=launch_setup),
         ]

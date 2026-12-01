@@ -54,6 +54,7 @@ public:
         this->declare_parameter<double>("place_simulate_seconds", 1.0);
         this->declare_parameter<int>("carry_capacity", 10);
         this->declare_parameter<bool>("use_bt_execution", false);
+        this->declare_parameter<std::string>("bt_tree", "nav_leg");
 
         m_robot_status_pub = this->create_publisher<RobotStatus>(
             amr_common::topic::ROBOT_STATUS, 10);
@@ -147,14 +148,19 @@ public:
         bool useBtExecution = this->get_parameter("use_bt_execution").as_bool();
         RCLCPP_INFO(get_logger(), "use_bt_execution=%s",
             useBtExecution ? "true" : "false");
+        bool useCarryTree = this->get_parameter("bt_tree").as_string() == "carry";
+        RCLCPP_INFO(get_logger(), "bt_tree=%s",
+            useCarryTree ? "carry" : "nav_leg");
 
         try
         {
             std::string xmlPath =
                 ament_index_cpp::get_package_share_directory("amr_behavior_manager") +
-                "/config/behavior_trees/nav_leg_tree.xml";
+                (useCarryTree
+                    ? "/config/behavior_trees/carry_tree.xml"
+                    : "/config/behavior_trees/nav_leg_tree.xml");
             m_bt_runtime = std::make_shared<BehaviorTreeRuntime>();
-            if(m_bt_runtime->init(xmlPath))
+            if(m_bt_runtime->init(xmlPath, useCarryTree ? "CarryTree" : "NavLegTree"))
             {
                 auto ctx = m_bt_runtime->context();
                 ctx->goods_approved = [this]()
@@ -173,6 +179,8 @@ public:
                 {
                     if(!m_nav_client)
                         return false;
+                    if(m_traffic_gate)
+                        m_traffic_gate->onGoalStarted(goal);
                     m_bt_nav_status = 0;
                     return m_nav_client->navigateToPose(goal);
                 };
@@ -187,18 +195,36 @@ public:
                 };
                 ctx->grasp = [this]()
                 {
+                    m_task_state = "GRASPING";
                     publishTaskEvent("STATUS", "GRASPING", m_current_goods, "", "");
                 };
                 ctx->place = [this]()
                 {
+                    m_task_state = "PLACING";
                     publishTaskEvent("STATUS", "PLACING", m_current_goods, "", "");
                 };
                 ctx->report = [this](bool success)
                 {
                     if(success)
+                    {
                         publishTaskEvent("CARRY_COMPLETED", "TRANSPORTING", m_current_goods, m_request_id, "");
+                        m_current_goods.clear();
+                        if(m_edge_online)
+                        {
+                            m_task_state = "ACCEPTED";
+                            maybeRequestNextGoods();
+                        }
+                        else
+                        {
+                            m_task_state = "IDLE";
+                            resetTask();
+                        }
+                    }
                     else
+                    {
+                        m_task_state = "INTERRUPTED";
                         publishTaskEvent("CARRY_ABORTED", "INTERRUPTED", m_current_goods, m_request_id, "NAVIGATION_FAILED");
+                    }
                 };
                 ctx->release_traffic_right = [this]()
                 {
@@ -219,7 +245,12 @@ public:
                             m_bt_runtime->setGoodsApproved(!m_current_goods.empty());
                             m_bt_runtime->setTrafficGranted(true);
                             m_bt_runtime->setBatteryLow(m_battery <= 20.0f);
-                            m_bt_runtime->tickOnce();
+                            BT::NodeStatus status = m_bt_runtime->tickOnce();
+                            if(status == BT::NodeStatus::SUCCESS ||
+                               status == BT::NodeStatus::FAILURE)
+                            {
+                                m_bt_nav_active = false;
+                            }
                         });
                 }
             }
@@ -244,9 +275,6 @@ public:
             [this](const NavigationClient::GoalHandle::WrappedResult& result)
             {
                 bool success = result.code == rclcpp_action::ResultCode::SUCCEEDED;
-                m_bt_nav_status = success ? 1 : 2;
-                m_bt_nav_active = false;
-
                 bool was_awaiting =
                     m_traffic_gate && m_traffic_gate->isAwaitingTraffic();
                 if(m_traffic_gate)
@@ -254,6 +282,16 @@ public:
                 if(was_awaiting)
                     return;
 
+                if(isCarryBtMode())
+                {
+                    m_bt_nav_status = success ? 1 : 2;
+                    if(m_returning_home)
+                        onReturnHomeResult(success);
+                    return;
+                }
+
+                m_bt_nav_status = success ? 1 : 2;
+                m_bt_nav_active = false;
                 if(m_returning_home)
                     onReturnHomeResult(success);
                 else
@@ -324,6 +362,7 @@ private:
         }
         m_home_retry_count = 0;
 
+        m_bt_nav_active = false;
         m_current_task_id = cmd.task_id;
         m_current_warehouse_id = cmd.warehouse_id;
         m_current_task_type = cmd.task_type;
@@ -345,6 +384,7 @@ private:
             m_nav_client->cancelNavigation();
         if(m_traffic_gate)
             m_traffic_gate->onTaskCancelled();
+        m_bt_nav_active = false;
 
         m_task_state = "CANCELLED";
         if(!m_request_id.empty())
@@ -362,6 +402,7 @@ private:
         if(cmd.state == "SUCCEEDED" || cmd.state == "CANCELLED" ||
            cmd.state == "FAILED" || cmd.state == "INTERRUPTED")
         {
+            m_bt_nav_active = false;
             m_task_state = "IDLE";
             resetTask();
             returnToHome();
@@ -385,7 +426,10 @@ private:
         }
 
         m_current_goods = cmd.goods;
-        beginGraspThenNavigate();
+        if(isCarryBtMode())
+            beginCarryTree();
+        else
+            beginGraspThenNavigate();
     }
 
     void maybeRequestNextGoods()
@@ -441,6 +485,89 @@ private:
         navigateToGoodsPoint(false);
     }
 
+    bool isCarryBtMode()
+    {
+        return this->get_parameter("use_bt_execution").as_bool() &&
+               this->get_parameter("bt_tree").as_string() == "carry";
+    }
+
+    bool resolveGoodsGoal(bool toDropoff, geometry_msgs::msg::PoseStamped& goal)
+    {
+        goal.header.frame_id = "map";
+        goal.header.stamp = this->now();
+        goal.pose.position.x = 0.0;
+        goal.pose.position.y = 0.0;
+        goal.pose.orientation.w = 1.0;
+
+        if(m_current_goods.empty() || !m_goods_point_resolver)
+        {
+            RCLCPP_ERROR(get_logger(), "no goods or point resolver, abort carry");
+            return false;
+        }
+
+        std::string zone_type;
+        if(m_current_task_type == "LOAD")
+            zone_type = toDropoff ? "LOAD" : "STORAGE";
+        else
+            zone_type = toDropoff ? "STORAGE" : "UNLOAD";
+
+        LocationInfo location;
+        if(!m_goods_point_resolver->resolveForZoneType(
+            m_current_goods.front().goods_id,
+            zone_type,
+            location))
+        {
+            RCLCPP_ERROR(get_logger(), "resolve goods point failed phase=%s, abort carry",
+                toDropoff ? "dropoff" : "pickup");
+            return false;
+        }
+
+        goal.pose.position.x = location.x;
+        goal.pose.position.y = location.y;
+        double halfYaw = location.yaw * 0.5;
+        goal.pose.orientation.z = std::sin(halfYaw);
+        goal.pose.orientation.w = std::cos(halfYaw);
+        RCLCPP_INFO(
+            get_logger(),
+            "resolve goods point phase=%s zone=%s goods=%s location=%s x=%.2f y=%.2f yaw=%.2f",
+            toDropoff ? "dropoff" : "pickup",
+            zone_type.c_str(),
+            m_current_goods.front().goods_id.c_str(),
+            location.id.c_str(),
+            location.x,
+            location.y,
+            location.yaw);
+        return true;
+    }
+
+    void beginCarryTree()
+    {
+        if(!m_bt_runtime || !m_nav_client)
+        {
+            RCLCPP_ERROR(get_logger(), "behavior tree or nav client unavailable, abort carry");
+            onNavigationResult(false);
+            return;
+        }
+
+        m_task_state = "NAVIGATING_TO_PICKUP";
+        publishTaskEvent("STATUS", "NAVIGATING_TO_PICKUP", m_current_goods, "", "");
+
+        geometry_msgs::msg::PoseStamped pickup_goal;
+        geometry_msgs::msg::PoseStamped dropoff_goal;
+        if(!resolveGoodsGoal(false, pickup_goal) ||
+           !resolveGoodsGoal(true, dropoff_goal))
+        {
+            onNavigationResult(false);
+            return;
+        }
+
+        m_bt_runtime->reset();
+        m_bt_runtime->setPickupGoal(pickup_goal);
+        m_bt_runtime->setDropoffGoal(dropoff_goal);
+        m_bt_nav_status = 0;
+        m_bt_nav_active = true;
+    }
+
     void navigateToGoodsPoint(bool toDropoff)
     {
         if(!m_nav_client)
@@ -451,54 +578,8 @@ private:
         }
 
         geometry_msgs::msg::PoseStamped goal;
-        goal.header.frame_id = "map";
-        goal.header.stamp = this->now();
-        goal.pose.position.x = 0.0;
-        goal.pose.position.y = 0.0;
-        goal.pose.orientation.w = 1.0;
-
-        if(!m_current_goods.empty() && m_goods_point_resolver)
+        if(!resolveGoodsGoal(toDropoff, goal))
         {
-            std::string zone_type;
-            if(m_current_task_type == "LOAD")
-                zone_type = toDropoff ? "LOAD" : "STORAGE";
-            else
-                zone_type = toDropoff ? "STORAGE" : "UNLOAD";
-
-            LocationInfo location;
-            if(m_goods_point_resolver->resolveForZoneType(
-                m_current_goods.front().goods_id,
-                zone_type,
-                location))
-            {
-                goal.pose.position.x = location.x;
-                goal.pose.position.y = location.y;
-
-                double halfYaw = location.yaw * 0.5;
-                goal.pose.orientation.z = std::sin(halfYaw);
-                goal.pose.orientation.w = std::cos(halfYaw);
-                RCLCPP_INFO(
-                    get_logger(),
-                    "resolve goods point phase=%s zone=%s goods=%s location=%s x=%.2f y=%.2f yaw=%.2f",
-                    toDropoff ? "dropoff" : "pickup",
-                    zone_type.c_str(),
-                    m_current_goods.front().goods_id.c_str(),
-                    location.id.c_str(),
-                    location.x,
-                    location.y,
-                    location.yaw);
-            }
-            else
-            {
-                RCLCPP_ERROR(get_logger(), "resolve goods point failed phase=%s, abort carry",
-                    toDropoff ? "dropoff" : "pickup");
-                onNavigationResult(false);
-                return;
-            }
-        }
-        else
-        {
-            RCLCPP_ERROR(get_logger(), "no goods or point resolver, abort carry");
             onNavigationResult(false);
             return;
         }

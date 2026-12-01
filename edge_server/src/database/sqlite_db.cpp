@@ -1607,6 +1607,85 @@ bool SQLiteDB::TryGrantLease(const ResourceLease& lease, bool& granted, int& que
         hasActive = true;
     sqlite3_finalize(activeStmt);
 
+    const char* existingSql = R"(
+        SELECT state, queue_seq
+        FROM tbl_resource_lease
+        WHERE request_id=? AND resource_type=? AND resource_id=?;
+    )";
+    sqlite3_stmt* existingStmt = nullptr;
+    if(sqlite3_prepare_v2(m_pDB, existingSql, -1, &existingStmt, nullptr) != SQLITE_OK)
+    {
+        Rollback();
+        return false;
+    }
+    sqlite3_bind_text(existingStmt, 1, lease.request_id.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(existingStmt, 2, lease.resource_type.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(existingStmt, 3, lease.resource_id.c_str(), -1, SQLITE_TRANSIENT);
+    bool hasExisting = false;
+    std::string existingState;
+    int existingQueueSeq = 0;
+    if(sqlite3_step(existingStmt) == SQLITE_ROW)
+    {
+        hasExisting = true;
+        existingState = reinterpret_cast<const char*>(sqlite3_column_text(existingStmt, 0));
+        existingQueueSeq = sqlite3_column_int(existingStmt, 1);
+    }
+    sqlite3_finalize(existingStmt);
+
+    if(hasExisting)
+    {
+        if(existingState == "GRANTED" || existingState == "HELD")
+        {
+            Rollback();
+            granted = true;
+            queue_seq = 0;
+            return true;
+        }
+        if(existingState == "PENDING")
+        {
+            if(!hasActive)
+            {
+                const char* promoteSql = R"(
+                    UPDATE tbl_resource_lease
+                    SET state='GRANTED', granted_at=?, lease_expires_at=?, released_at=NULL
+                    WHERE request_id=? AND resource_type=? AND resource_id=?;
+                )";
+                sqlite3_stmt* promoteStmt = nullptr;
+                if(sqlite3_prepare_v2(m_pDB, promoteSql, -1, &promoteStmt, nullptr) != SQLITE_OK)
+                {
+                    Rollback();
+                    return false;
+                }
+                std::string grantedAt = nowIso8601();
+                std::string expiresAt = isoAfterSeconds(lease.lease_ttl_sec);
+                sqlite3_bind_text(promoteStmt, 1, grantedAt.c_str(), -1, SQLITE_TRANSIENT);
+                sqlite3_bind_text(promoteStmt, 2, expiresAt.c_str(), -1, SQLITE_TRANSIENT);
+                sqlite3_bind_text(promoteStmt, 3, lease.request_id.c_str(), -1, SQLITE_TRANSIENT);
+                sqlite3_bind_text(promoteStmt, 4, lease.resource_type.c_str(), -1, SQLITE_TRANSIENT);
+                sqlite3_bind_text(promoteStmt, 5, lease.resource_id.c_str(), -1, SQLITE_TRANSIENT);
+                bool promoted = sqlite3_step(promoteStmt) == SQLITE_DONE && sqlite3_changes(m_pDB) > 0;
+                sqlite3_finalize(promoteStmt);
+                if(!promoted)
+                {
+                    Rollback();
+                    return false;
+                }
+                Commit();
+                granted = true;
+                queue_seq = 0;
+                return true;
+            }
+
+            Rollback();
+            granted = false;
+            queue_seq = existingQueueSeq;
+            return true;
+        }
+
+        Rollback();
+        return false;
+    }
+
     const char* insertSql = R"(
         INSERT INTO tbl_resource_lease
             (request_id, resource_type, resource_id, holder_robot_id, state,

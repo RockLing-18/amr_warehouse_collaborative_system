@@ -54,6 +54,7 @@ def main():
     parser.add_argument("--use-sim-time", default="true")
     parser.add_argument("--launch-nav2", default="false")
     parser.add_argument("--use-bt-execution", default="false")
+    parser.add_argument("--bt-tree", default="nav_leg")
     args = parser.parse_args()
 
     robot_id = args.robot_id
@@ -79,7 +80,8 @@ def main():
             "ros2 run amr_behavior_manager amr_behavior_manager_node --ros-args "
             f"-r __ns:=/{robot_id} --params-file {shlex.quote(behavior_cfg)} "
             f"-p robot_id:={robot_id} -p use_sim_time:={args.use_sim_time} "
-            f"-p use_bt_execution:={args.use_bt_execution}",
+            f"-p use_bt_execution:={args.use_bt_execution} "
+            f"-p bt_tree:={args.bt_tree}",
         ),
         (
             f"navigation_server-{robot_id}",
