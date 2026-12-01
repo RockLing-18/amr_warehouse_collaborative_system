@@ -67,9 +67,13 @@ void TrafficGate::onFeedback(const geometry_msgs::msg::PoseStamped& pose)
                        (pose.pose.position.y - center.second) * axis.second;
             ctx.entry_side = s < 0.0 ? "l1" : "l2";
             chooseWaitPose(gate, ctx.entry_side, pose, ctx.wait_pose);
-            ctx.request_id = std::string(m_node->get_name()) + "_" + gate.resource_id + "_" +
-                             std::to_string(static_cast<long long>(m_node->now().nanoseconds()));
             ctx.epoch++;
+            std::string robot_id = m_node->get_namespace();
+            if(robot_id.size() > 1 && robot_id.front() == '/')
+                robot_id.erase(robot_id.begin());
+            ctx.request_id = robot_id + "_" + gate.resource_id + "_" +
+                             std::to_string(ctx.epoch) + "_" +
+                             std::to_string(static_cast<long long>(m_node->now().nanoseconds()));
             ctx.state = "REQUESTING";
             ctx.last_request_at = m_node->now();
             sendRequest(gate.resource_id, "REQUEST");
