@@ -124,7 +124,8 @@ void TrafficGate::onResponse(const TrafficResponse& response)
                 }
                 else
                 {
-                    RCLCPP_WARN(m_node->get_logger(), "traffic granted while waiting, resume deferred resource=%s", response.resource_id.c_str());
+                    m_navigation->cancelNavigation();
+                    RCLCPP_WARN(m_node->get_logger(), "traffic granted while waiting, cancel wait pose to resume resource=%s", response.resource_id.c_str());
                 }
             }
             else

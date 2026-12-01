@@ -246,12 +246,12 @@ public:
                 bool success = result.code == rclcpp_action::ResultCode::SUCCEEDED;
                 m_bt_nav_status = success ? 1 : 2;
                 m_bt_nav_active = false;
+
+                bool was_awaiting =
+                    m_traffic_gate && m_traffic_gate->isAwaitingTraffic();
                 if(m_traffic_gate)
                     m_traffic_gate->onNavigationResult(success);
-
-                bool traffic_hold =
-                    m_traffic_gate && m_traffic_gate->isAwaitingTraffic();
-                if(traffic_hold)
+                if(was_awaiting)
                     return;
 
                 if(m_returning_home)
