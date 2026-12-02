@@ -1,7 +1,7 @@
 <root BTCPP_format="4" main_tree_to_execute="CarryTree">
   <BehaviorTree ID="CarryTree">
     <Fallback>
-      <ReactiveSequence>
+      <Sequence>
         <BatteryOK/>
         <GoodsApproved/>
         <GateTraffic>
@@ -14,7 +14,7 @@
         <Place/>
         <Report/>
         <ReleaseTrafficRight/>
-      </ReactiveSequence>
+      </Sequence>
       <AbortAndReport/>
     </Fallback>
   </BehaviorTree>
