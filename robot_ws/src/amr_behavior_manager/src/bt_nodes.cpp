@@ -3,7 +3,7 @@
 #include "behaviortree_cpp/bt_factory.h"
 #include "behaviortree_cpp/condition_node.h"
 #include "behaviortree_cpp/action_node.h"
-#include "behaviortree_cpp/decorator_node.h"
+#include "behaviortree_cpp/control_node.h"
 
 #include <chrono>
 
@@ -54,11 +54,11 @@ public:
     }
 };
 
-class GateTrafficNode : public BT::DecoratorNode
+class GateTrafficNode : public BT::ControlNode
 {
 public:
     GateTrafficNode(const std::string& name, const BT::NodeConfig& config)
-        : BT::DecoratorNode(name, config)
+        : BT::ControlNode(name, config)
     {
     }
 
@@ -74,7 +74,7 @@ public:
             context && context->traffic_granted && context->traffic_granted();
         if(!granted)
             return BT::NodeStatus::RUNNING;
-        return child()->executeTick();
+        return children_nodes_.at(0)->executeTick();
     }
 };
 
