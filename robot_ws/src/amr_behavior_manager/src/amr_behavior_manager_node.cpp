@@ -159,8 +159,15 @@ public:
                 (useCarryTree
                     ? "/config/behavior_trees/carry_tree.xml"
                     : "/config/behavior_trees/nav_leg_tree.xml");
+            std::string homeXmlPath =
+                ament_index_cpp::get_package_share_directory("amr_behavior_manager") +
+                "/config/behavior_trees/home_tree.xml";
             m_bt_runtime = std::make_shared<BehaviorTreeRuntime>();
-            if(m_bt_runtime->init(xmlPath, useCarryTree ? "CarryTree" : "NavLegTree"))
+            if(m_bt_runtime->init(
+                xmlPath,
+                useCarryTree ? "CarryTree" : "NavLegTree",
+                homeXmlPath,
+                "HomeTree"))
             {
                 auto ctx = m_bt_runtime->context();
                 ctx->goods_approved = [this]()
@@ -169,7 +176,7 @@ public:
                 };
                 ctx->traffic_granted = [this]()
                 {
-                    return true;
+                    return !(m_traffic_gate && m_traffic_gate->isAwaitingTraffic());
                 };
                 ctx->battery_low = [this]()
                 {
@@ -202,6 +209,19 @@ public:
                 {
                     m_task_state = "PLACING";
                     publishTaskEvent("STATUS", "PLACING", m_current_goods, "", "");
+                };
+                ctx->transporting = [this]()
+                {
+                    m_task_state = "TRANSPORTING";
+                    publishTaskEvent("STATUS", "TRANSPORTING", m_current_goods, "", "");
+                };
+                ctx->grasp_seconds = [this]()
+                {
+                    return this->get_parameter("grasp_simulate_seconds").as_double();
+                };
+                ctx->place_seconds = [this]()
+                {
+                    return this->get_parameter("place_simulate_seconds").as_double();
                 };
                 ctx->report = [this](bool success)
                 {
@@ -282,20 +302,27 @@ public:
                 if(was_awaiting)
                     return;
 
+                bool bt_enabled =
+                    this->get_parameter("use_bt_execution").as_bool();
+
+                if(m_returning_home)
+                {
+                    m_bt_nav_status = success ? 1 : 2;
+                    onReturnHomeResult(success);
+                    if(!bt_enabled)
+                        m_bt_nav_active = false;
+                    return;
+                }
+
                 if(isCarryBtMode())
                 {
                     m_bt_nav_status = success ? 1 : 2;
-                    if(m_returning_home)
-                        onReturnHomeResult(success);
                     return;
                 }
 
                 m_bt_nav_status = success ? 1 : 2;
                 m_bt_nav_active = false;
-                if(m_returning_home)
-                    onReturnHomeResult(success);
-                else
-                    onNavigationResult(success);
+                onNavigationResult(success);
             });
 
         double robotStatusRate = this->get_parameter("status_publish_rate_hz").as_double();
@@ -363,6 +390,8 @@ private:
         m_home_retry_count = 0;
 
         m_bt_nav_active = false;
+        if(m_traffic_gate)
+            m_traffic_gate->onTaskCancelled();
         m_current_task_id = cmd.task_id;
         m_current_warehouse_id = cmd.warehouse_id;
         m_current_task_type = cmd.task_type;
@@ -595,7 +624,9 @@ private:
                 onNavigationResult(false);
                 return;
             }
+            m_bt_runtime->switchToTaskTree();
             m_bt_runtime->setGoal(goal);
+            m_bt_nav_status = 0;
             m_bt_nav_active = true;
             return;
         }
@@ -707,6 +738,22 @@ private:
             get_logger(),
             "return home x=%.2f y=%.2f yaw=%.2f",
             m_home_pose->x, m_home_pose->y, m_home_pose->yaw);
+
+        if(this->get_parameter("use_bt_execution").as_bool())
+        {
+            if(!m_bt_runtime)
+            {
+                RCLCPP_ERROR(get_logger(), "behavior tree runtime unavailable, skip return home");
+                m_returning_home = false;
+                m_task_state = "IDLE";
+                return;
+            }
+            m_bt_runtime->switchToHomeTree();
+            m_bt_runtime->setHomeGoal(goal);
+            m_bt_nav_status = 0;
+            m_bt_nav_active = true;
+            return;
+        }
 
         if(m_traffic_gate)
             m_traffic_gate->onGoalStarted(goal);

@@ -2,8 +2,9 @@
   <BehaviorTree ID="NavLegTree">
     <ReactiveSequence>
       <BatteryOK/>
-      <TrafficGranted/>
-      <NavigateToPose goal="{goal}"/>
+      <GateTraffic>
+        <NavigateToPose goal="{goal}"/>
+      </GateTraffic>
     </ReactiveSequence>
   </BehaviorTree>
 </root>

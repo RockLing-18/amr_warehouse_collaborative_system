@@ -41,6 +41,9 @@ public:
     // 取消当前导航
     void cancelNavigation();
 
+    // 是否有活动导航 goal（用于避免在忙时重复发 goal 的噪声）
+    bool isGoalActive() const;
+
     // 最近一次 robot_pose（1Hz 订阅缓存；无导航任务时也可用）
     RobotPose::SharedPtr getLatestPose() const;
 

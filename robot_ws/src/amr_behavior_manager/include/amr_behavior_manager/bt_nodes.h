@@ -21,10 +21,13 @@ struct BtContext
     std::function<bool(const geometry_msgs::msg::PoseStamped&)> navigate;
     std::function<void()> grasp;
     std::function<void()> place;
+    std::function<void()> transporting;
     std::function<void(bool)> report;
     std::function<void()> release_traffic_right;
     std::function<int()> navigation_status;   // 0=RUNNING 1=SUCCESS 2=FAILED/CANCELED
     std::function<void()> cancel_navigation;
+    std::function<double()> grasp_seconds;
+    std::function<double()> place_seconds;
 };
 
 void registerAmrBtNodes(

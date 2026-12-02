@@ -1,19 +1,21 @@
 <root BTCPP_format="4" main_tree_to_execute="CarryTree">
   <BehaviorTree ID="CarryTree">
-    <ReactiveSequence>
-      <BatteryOK/>
-      <Fallback>
-        <Sequence>
-          <GoodsApproved/>
-          <TrafficGranted/>
+    <Fallback>
+      <ReactiveSequence>
+        <BatteryOK/>
+        <GoodsApproved/>
+        <GateTraffic>
           <NavigateToPose goal="{pickup_goal}"/>
-          <Grasp/>
+        </GateTraffic>
+        <Grasp/>
+        <GateTraffic>
           <NavigateToPose goal="{dropoff_goal}"/>
-          <Place/>
-          <Report/>
-        </Sequence>
-        <AbortAndReport/>
-      </Fallback>
-    </ReactiveSequence>
+        </GateTraffic>
+        <Place/>
+        <Report/>
+        <ReleaseTrafficRight/>
+      </ReactiveSequence>
+      <AbortAndReport/>
+    </Fallback>
   </BehaviorTree>
 </root>

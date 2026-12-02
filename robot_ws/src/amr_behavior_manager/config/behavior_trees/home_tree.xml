@@ -1,0 +1,9 @@
+<root BTCPP_format="4" main_tree_to_execute="HomeTree">
+  <BehaviorTree ID="HomeTree">
+    <ReactiveSequence>
+      <GateTraffic>
+        <NavigateToPose goal="{home_goal}"/>
+      </GateTraffic>
+    </ReactiveSequence>
+  </BehaviorTree>
+</root>

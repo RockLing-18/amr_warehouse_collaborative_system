@@ -3,6 +3,9 @@
 #include "behaviortree_cpp/bt_factory.h"
 #include "behaviortree_cpp/condition_node.h"
 #include "behaviortree_cpp/action_node.h"
+#include "behaviortree_cpp/decorator_node.h"
+
+#include <chrono>
 
 
 namespace amr_behavior_manager
@@ -51,6 +54,120 @@ public:
     }
 };
 
+class GateTrafficNode : public BT::DecoratorNode
+{
+public:
+    GateTrafficNode(const std::string& name, const BT::NodeConfig& config)
+        : BT::DecoratorNode(name, config)
+    {
+    }
+
+    static BT::PortsList providedPorts()
+    {
+        return {};
+    }
+
+    BT::NodeStatus tick() override
+    {
+        auto context = config().blackboard->get<std::shared_ptr<BtContext>>("bt_context");
+        bool granted =
+            context && context->traffic_granted && context->traffic_granted();
+        if(!granted)
+            return BT::NodeStatus::RUNNING;
+        return child()->executeTick();
+    }
+};
+
+class GraspStatefulNode : public BT::StatefulActionNode
+{
+public:
+    GraspStatefulNode(const std::string& name, const BT::NodeConfig& config)
+        : BT::StatefulActionNode(name, config)
+    {
+    }
+
+    static BT::PortsList providedPorts()
+    {
+        return {};
+    }
+
+    BT::NodeStatus onStart() override
+    {
+        auto context = config().blackboard->get<std::shared_ptr<BtContext>>("bt_context");
+        if(!context || !context->grasp)
+            return BT::NodeStatus::FAILURE;
+        context->grasp();
+        m_seconds = context->grasp_seconds ? context->grasp_seconds() : 0.0;
+        m_start = std::chrono::steady_clock::now();
+        return BT::NodeStatus::RUNNING;
+    }
+
+    BT::NodeStatus onRunning() override
+    {
+        auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - m_start).count();
+        if(elapsed < m_seconds)
+            return BT::NodeStatus::RUNNING;
+
+        auto context = config().blackboard->get<std::shared_ptr<BtContext>>("bt_context");
+        if(context && context->transporting)
+            context->transporting();
+        return BT::NodeStatus::SUCCESS;
+    }
+
+    void onHalted() override
+    {
+        m_seconds = 0.0;
+    }
+
+private:
+    std::chrono::steady_clock::time_point m_start;
+    double m_seconds = 0.0;
+};
+
+class PlaceStatefulNode : public BT::StatefulActionNode
+{
+public:
+    PlaceStatefulNode(const std::string& name, const BT::NodeConfig& config)
+        : BT::StatefulActionNode(name, config)
+    {
+    }
+
+    static BT::PortsList providedPorts()
+    {
+        return {};
+    }
+
+    BT::NodeStatus onStart() override
+    {
+        auto context = config().blackboard->get<std::shared_ptr<BtContext>>("bt_context");
+        if(!context || !context->place)
+            return BT::NodeStatus::FAILURE;
+        context->place();
+        m_seconds = context->place_seconds ? context->place_seconds() : 0.0;
+        m_start = std::chrono::steady_clock::now();
+        return BT::NodeStatus::RUNNING;
+    }
+
+    BT::NodeStatus onRunning() override
+    {
+        auto elapsed = std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - m_start).count();
+        if(elapsed < m_seconds)
+            return BT::NodeStatus::RUNNING;
+        return BT::NodeStatus::SUCCESS;
+    }
+
+    void onHalted() override
+    {
+        m_seconds = 0.0;
+    }
+
+private:
+    std::chrono::steady_clock::time_point m_start;
+    double m_seconds = 0.0;
+};
+
 void registerAmrBtNodes(
     BT::BehaviorTreeFactory& factory,
     std::shared_ptr<BtContext> context)
@@ -86,24 +203,10 @@ void registerAmrBtNodes(
         });
 
     factory.registerNodeType<NavigateToPoseStatefulNode>("NavigateToPose");
+    factory.registerNodeType<GateTrafficNode>("GateTraffic");
 
-    factory.registerSimpleAction(
-        "Grasp",
-        [context](BT::TreeNode&)
-        {
-            if(context && context->grasp)
-                context->grasp();
-            return BT::NodeStatus::SUCCESS;
-        });
-
-    factory.registerSimpleAction(
-        "Place",
-        [context](BT::TreeNode&)
-        {
-            if(context && context->place)
-                context->place();
-            return BT::NodeStatus::SUCCESS;
-        });
+    factory.registerNodeType<GraspStatefulNode>("Grasp");
+    factory.registerNodeType<PlaceStatefulNode>("Place");
 
     factory.registerSimpleAction(
         "Report",
@@ -120,6 +223,8 @@ void registerAmrBtNodes(
         {
             if(context && context->report)
                 context->report(false);
+            if(context && context->release_traffic_right)
+                context->release_traffic_right();
             return BT::NodeStatus::FAILURE;
         });
 

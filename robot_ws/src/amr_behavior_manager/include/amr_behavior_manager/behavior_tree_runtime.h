@@ -13,9 +13,15 @@ namespace amr_behavior_manager
 class BehaviorTreeRuntime
 {
 public:
-    bool init(const std::string& xml_path, const std::string& tree_id = "NavLegTree");
+    bool init(
+        const std::string& task_xml,
+        const std::string& task_tree_id,
+        const std::string& home_xml,
+        const std::string& home_tree_id = "HomeTree");
 
     void reset();
+    void switchToTaskTree();
+    void switchToHomeTree();
 
     void setGoodsApproved(bool value);
     void setTrafficGranted(bool value);
@@ -23,6 +29,7 @@ public:
     void setGoal(const geometry_msgs::msg::PoseStamped& goal);
     void setPickupGoal(const geometry_msgs::msg::PoseStamped& goal);
     void setDropoffGoal(const geometry_msgs::msg::PoseStamped& goal);
+    void setHomeGoal(const geometry_msgs::msg::PoseStamped& goal);
     std::shared_ptr<BtContext> context();
 
     BT::NodeStatus tickOnce();
@@ -34,7 +41,8 @@ private:
     std::unique_ptr<BT::Tree> m_tree;
     BT::Blackboard::Ptr m_blackboard;
     std::shared_ptr<BtContext> m_context;
-    std::string m_xml_path;
+    std::string m_task_tree_id;
+    std::string m_home_tree_id;
     std::string m_tree_id;
 };
 

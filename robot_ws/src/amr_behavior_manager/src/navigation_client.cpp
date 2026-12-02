@@ -101,6 +101,11 @@ void NavigationClient::cancelNavigation()
     }
 }
 
+bool NavigationClient::isGoalActive() const
+{
+    return m_goal_active;
+}
+
 NavigationClient::RobotPose::SharedPtr NavigationClient::getLatestPose() const
 {
     std::lock_guard<std::mutex> lock(m_pose_mutex);

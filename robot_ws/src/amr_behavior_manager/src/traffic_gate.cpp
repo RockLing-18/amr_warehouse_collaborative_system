@@ -7,6 +7,63 @@
 #include "amr_behavior_manager/traffic_gate_loader.h"
 #include "amr_behavior_manager/navigation_client.h"
 
+namespace
+{
+
+constexpr double kHysteresisMeters = 0.10;
+
+double pointSegmentDistance(
+    double px,
+    double py,
+    const std::pair<double,double>& a,
+    const std::pair<double,double>& b)
+{
+    double vx = b.first - a.first;
+    double vy = b.second - a.second;
+    double wx = px - a.first;
+    double wy = py - a.second;
+
+    double c1 = vx * wx + vy * wy;
+    if(c1 <= 0.0)
+        return std::sqrt(wx * wx + wy * wy);
+
+    double c2 = vx * vx + vy * vy;
+    if(c2 <= c1)
+    {
+        double dx = px - b.first;
+        double dy = py - b.second;
+        return std::sqrt(dx * dx + dy * dy);
+    }
+
+    double t = c1 / c2;
+    double qx = a.first + t * vx;
+    double qy = a.second + t * vy;
+    double dx = px - qx;
+    double dy = py - qy;
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+double minDistanceToEdges(
+    double x,
+    double y,
+    const std::vector<std::pair<double,double>>& polygon)
+{
+    if(polygon.size() < 3)
+        return 0.0;
+
+    double best = std::numeric_limits<double>::max();
+    for(std::size_t i = 0; i < polygon.size(); ++i)
+    {
+        std::size_t j = (i + 1) % polygon.size();
+        double d = pointSegmentDistance(x, y, polygon[i], polygon[j]);
+        if(d < best)
+            best = d;
+    }
+    return best;
+}
+
+} // namespace
+
 namespace amr_behavior_manager
 {
 
@@ -54,11 +111,22 @@ void TrafficGate::onFeedback(const geometry_msgs::msg::PoseStamped& pose)
             pose.pose.position.x,
             pose.pose.position.y,
             gate.polygon);
+        double edge_dist = minDistanceToEdges(
+            pose.pose.position.x,
+            pose.pose.position.y,
+            gate.polygon);
+        double signed_dist = inside ? edge_dist : -edge_dist;
 
         auto& ctx = m_gates[gate.resource_id];
         ctx.resource_id = gate.resource_id;
 
-        if(inside && !ctx.inside_prev &&
+        bool committed_inside = ctx.inside_prev;
+        if(!committed_inside && signed_dist >= kHysteresisMeters)
+            committed_inside = true;
+        else if(committed_inside && signed_dist <= -kHysteresisMeters)
+            committed_inside = false;
+
+        if(committed_inside && !ctx.inside_prev &&
            (ctx.state == "IDLE" || ctx.state == "RELEASED"))
         {
             auto axis = longAxis(gate.polygon);
@@ -78,7 +146,7 @@ void TrafficGate::onFeedback(const geometry_msgs::msg::PoseStamped& pose)
             ctx.last_request_at = m_node->now();
             sendRequest(gate.resource_id, "REQUEST");
         }
-        else if(!inside && ctx.inside_prev)
+        else if(!committed_inside && ctx.inside_prev)
         {
             if(ctx.state == "HELD" || ctx.state == "RESUMING" || ctx.state == "REQUESTING")
             {
@@ -87,7 +155,7 @@ void TrafficGate::onFeedback(const geometry_msgs::msg::PoseStamped& pose)
             }
         }
 
-        ctx.inside_prev = inside;
+        ctx.inside_prev = committed_inside;
     }
 }
 
@@ -116,16 +184,16 @@ void TrafficGate::onResponse(const TrafficResponse& response)
             ctx.pending_resume = true;
             if(m_has_active_goal)
             {
-                if(m_navigation->navigateToPose(m_active_goal))
+                if(m_navigation->isGoalActive())
+                {
+                    m_navigation->cancelNavigation();
+                    RCLCPP_WARN(m_node->get_logger(), "traffic granted while waiting, cancel wait pose to resume resource=%s", response.resource_id.c_str());
+                }
+                else if(m_navigation->navigateToPose(m_active_goal))
                 {
                     ctx.pending_resume = false;
                     ctx.state = "RESUMING";
                     RCLCPP_INFO(m_node->get_logger(), "traffic granted while waiting, resume D resource=%s", response.resource_id.c_str());
-                }
-                else
-                {
-                    m_navigation->cancelNavigation();
-                    RCLCPP_WARN(m_node->get_logger(), "traffic granted while waiting, cancel wait pose to resume resource=%s", response.resource_id.c_str());
                 }
             }
             else
@@ -190,6 +258,7 @@ void TrafficGate::onNavigationResult(bool success)
 void TrafficGate::onTaskFinished(bool success)
 {
     (void)success;
+    releaseAll();
 }
 
 void TrafficGate::onTaskCancelled()

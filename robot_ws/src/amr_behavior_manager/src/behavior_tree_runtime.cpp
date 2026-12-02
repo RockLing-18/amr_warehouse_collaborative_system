@@ -1,19 +1,22 @@
 #include "amr_behavior_manager/behavior_tree_runtime.h"
 #include "amr_behavior_manager/bt_nodes.h"
 
-#include <iostream>
-
 namespace amr_behavior_manager
 {
 
-bool BehaviorTreeRuntime::init(const std::string& xml_path, const std::string& tree_id)
+bool BehaviorTreeRuntime::init(
+    const std::string& task_xml,
+    const std::string& task_tree_id,
+    const std::string& home_xml,
+    const std::string& home_tree_id)
 {
-    m_xml_path = xml_path;
-    m_tree_id = tree_id;
+    m_task_tree_id = task_tree_id;
+    m_home_tree_id = home_tree_id;
     m_context = std::make_shared<BtContext>();
     registerAmrBtNodes(m_factory, m_context);
-    m_factory.registerBehaviorTreeFromFile(m_xml_path);
-    createTree();
+    m_factory.registerBehaviorTreeFromFile(task_xml);
+    m_factory.registerBehaviorTreeFromFile(home_xml);
+    switchToTaskTree();
     return true;
 }
 
@@ -29,12 +32,27 @@ void BehaviorTreeRuntime::createTree()
     m_blackboard->set("goal", geometry_msgs::msg::PoseStamped{});
     m_blackboard->set("pickup_goal", geometry_msgs::msg::PoseStamped{});
     m_blackboard->set("dropoff_goal", geometry_msgs::msg::PoseStamped{});
+    m_blackboard->set("home_goal", geometry_msgs::msg::PoseStamped{});
 }
 
 void BehaviorTreeRuntime::reset()
 {
-    if(m_tree_id.empty())
+    switchToTaskTree();
+}
+
+void BehaviorTreeRuntime::switchToTaskTree()
+{
+    if(m_task_tree_id.empty())
         return;
+    m_tree_id = m_task_tree_id;
+    createTree();
+}
+
+void BehaviorTreeRuntime::switchToHomeTree()
+{
+    if(m_home_tree_id.empty())
+        return;
+    m_tree_id = m_home_tree_id;
     createTree();
 }
 
@@ -72,6 +90,12 @@ void BehaviorTreeRuntime::setDropoffGoal(const geometry_msgs::msg::PoseStamped& 
 {
     if(m_blackboard)
         m_blackboard->set("dropoff_goal", goal);
+}
+
+void BehaviorTreeRuntime::setHomeGoal(const geometry_msgs::msg::PoseStamped& goal)
+{
+    if(m_blackboard)
+        m_blackboard->set("home_goal", goal);
 }
 
 std::shared_ptr<BtContext> BehaviorTreeRuntime::context()
