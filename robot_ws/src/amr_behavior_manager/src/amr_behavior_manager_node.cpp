@@ -55,6 +55,7 @@ public:
         this->declare_parameter<int>("carry_capacity", 10);
         this->declare_parameter<bool>("use_bt_execution", false);
         this->declare_parameter<std::string>("bt_tree", "nav_leg");
+        this->declare_parameter<int>("bt_groot2_port", 0);
 
         m_robot_status_pub = this->create_publisher<RobotStatus>(
             amr_common::topic::ROBOT_STATUS, 10);
@@ -163,6 +164,9 @@ public:
                 ament_index_cpp::get_package_share_directory("amr_behavior_manager") +
                 "/config/behavior_trees/home_tree.xml";
             m_bt_runtime = std::make_shared<BehaviorTreeRuntime>();
+            int groot2Port = this->get_parameter("bt_groot2_port").as_int();
+            if(groot2Port > 0)
+                m_bt_runtime->setGroot2Port(static_cast<unsigned>(groot2Port));
             if(m_bt_runtime->init(
                 xmlPath,
                 useCarryTree ? "CarryTree" : "NavLegTree",

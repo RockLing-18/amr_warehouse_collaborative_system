@@ -1,8 +1,18 @@
 #include "amr_behavior_manager/behavior_tree_runtime.h"
 #include "amr_behavior_manager/bt_nodes.h"
+#include "behaviortree_cpp/loggers/groot2_publisher.h"
+
+#include <iostream>
 
 namespace amr_behavior_manager
 {
+
+BehaviorTreeRuntime::~BehaviorTreeRuntime() = default;
+
+void BehaviorTreeRuntime::setGroot2Port(unsigned port)
+{
+    m_groot2_port = port;
+}
 
 bool BehaviorTreeRuntime::init(
     const std::string& task_xml,
@@ -22,6 +32,7 @@ bool BehaviorTreeRuntime::init(
 
 void BehaviorTreeRuntime::createTree()
 {
+    m_groot2.reset();
     m_tree = std::make_unique<BT::Tree>(m_factory.createTree(m_tree_id));
     m_blackboard = m_tree->rootBlackboard();
     m_blackboard->set("bt_context", m_context);
@@ -33,6 +44,19 @@ void BehaviorTreeRuntime::createTree()
     m_blackboard->set("pickup_goal", geometry_msgs::msg::PoseStamped{});
     m_blackboard->set("dropoff_goal", geometry_msgs::msg::PoseStamped{});
     m_blackboard->set("home_goal", geometry_msgs::msg::PoseStamped{});
+
+    if(m_groot2_port > 0)
+    {
+        try
+        {
+            m_groot2 = std::make_unique<BT::Groot2Publisher>(*m_tree, m_groot2_port);
+        }
+        catch(const std::exception& e)
+        {
+            std::cerr << "Groot2Publisher init failed: " << e.what() << "\n";
+            m_groot2.reset();
+        }
+    }
 }
 
 void BehaviorTreeRuntime::reset()
