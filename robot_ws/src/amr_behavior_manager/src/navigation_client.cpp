@@ -16,6 +16,7 @@ NavigationClient::NavigationClient(rclcpp::Node::SharedPtr node)
     m_pose_sub = m_node->create_subscription<RobotPose>(
         amr_common::topic::ROBOT_POSE, 10,
         std::bind(&NavigationClient::poseSubscriptionCallback, this, std::placeholders::_1));
+    m_cmd_vel_pub = m_node->create_publisher<geometry_msgs::msg::Twist>("cmd_vel", 10);
 }
 
 bool NavigationClient::waitForActionServer(const std::chrono::seconds &timeout)
@@ -80,6 +81,8 @@ bool NavigationClient::navigateToPose(const geometry_msgs::msg::PoseStamped &goa
 
 void NavigationClient::cancelNavigation()
 {
+    publishZeroVelocity();
+
     auto gh = m_current_goal_handle;
 
     if (!gh)
@@ -99,6 +102,20 @@ void NavigationClient::cancelNavigation()
     {
         RCLCPP_WARN(m_node->get_logger(), "goal is not active, status=%d", status);
     }
+}
+
+void NavigationClient::publishZeroVelocity()
+{
+    if(!m_cmd_vel_pub)
+        return;
+    geometry_msgs::msg::Twist zero;
+    zero.linear.x = 0.0;
+    zero.linear.y = 0.0;
+    zero.linear.z = 0.0;
+    zero.angular.x = 0.0;
+    zero.angular.y = 0.0;
+    zero.angular.z = 0.0;
+    m_cmd_vel_pub->publish(zero);
 }
 
 bool NavigationClient::isGoalActive() const

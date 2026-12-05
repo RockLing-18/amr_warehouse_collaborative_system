@@ -56,6 +56,7 @@ public:
         this->declare_parameter<bool>("use_bt_execution", false);
         this->declare_parameter<std::string>("bt_tree", "nav_leg");
         this->declare_parameter<int>("bt_groot2_port", 0);
+        this->declare_parameter<bool>("auto_charge_enabled", false);
 
         m_robot_status_pub = this->create_publisher<RobotStatus>(
             amr_common::topic::ROBOT_STATUS, 10);
@@ -79,8 +80,12 @@ public:
             10,
             [this](const BatteryState::SharedPtr msg)
             {
-                if(msg)
-                    m_battery = msg->battery;
+                if(!msg)
+                    return;
+                m_battery = msg->battery;
+                m_battery_low = msg->is_low;
+                maybeStartCharging();
+                maybeStopCharging();
             });
 
         auto map_info_qos = rclcpp::QoS(rclcpp::KeepLast(1));
@@ -394,6 +399,8 @@ private:
         m_home_retry_count = 0;
 
         m_bt_nav_active = false;
+        m_charging = false;
+        m_going_to_charge = false;
         if(m_traffic_gate)
             m_traffic_gate->onTaskCancelled();
         m_current_task_id = cmd.task_id;
@@ -710,6 +717,32 @@ private:
         m_one_shot_timers.push_back(*timer);
     }
 
+    void maybeStartCharging()
+    {
+        if(!this->get_parameter("auto_charge_enabled").as_bool())
+            return;
+        if(m_charging || m_going_to_charge || m_returning_home)
+            return;
+        if(!m_battery_low)
+            return;
+        if(m_task_state != "IDLE")
+            return;
+        if(!m_home_pose)
+            return;
+
+        m_going_to_charge = true;
+        RCLCPP_INFO(get_logger(), "battery low, go to charge point");
+        returnToHome();
+    }
+
+    void maybeStopCharging()
+    {
+        if(!m_charging || m_battery_low)
+            return;
+        m_charging = false;
+        RCLCPP_INFO(get_logger(), "charge completed");
+    }
+
     void returnToHome()
     {
         if(m_returning_home)
@@ -777,7 +810,16 @@ private:
         if(success)
         {
             m_home_retry_count = 0;
-            RCLCPP_INFO(get_logger(), "returned to home");
+            if(m_going_to_charge)
+            {
+                m_going_to_charge = false;
+                m_charging = true;
+                RCLCPP_INFO(get_logger(), "arrived at charge point, start charging");
+            }
+            else
+            {
+                RCLCPP_INFO(get_logger(), "returned to home");
+            }
         }
         else
         {
@@ -835,6 +877,8 @@ private:
             m_task_state == "PLACING";
         rs.state = actionActive ? RobotStatus::STATE_EXECUTING : RobotStatus::STATE_IDLE;
         rs.battery = m_battery;
+        rs.charging = m_charging;
+        rs.battery_low = m_battery_low;
         rs.navigating =
             m_task_state == "NAVIGATING_TO_PICKUP" ||
             m_task_state == "TRANSPORTING" ||
@@ -952,12 +996,14 @@ private:
     bool m_map_ready = false;
     bool m_edge_online = true;
     bool m_charging = false;
+    bool m_going_to_charge = false;
     bool m_returning_home = false;
     int m_home_retry_count = 0;
     InitialPose::SharedPtr m_home_pose;
     std::vector<TaskGoodsStatus> m_goods_status;
     std::vector<TaskGoods> m_current_goods;
     float m_battery = 100.0f;
+    bool m_battery_low = false;
     std::atomic<int> m_bt_nav_status{2};
     std::atomic<bool> m_bt_nav_active{false};
 };

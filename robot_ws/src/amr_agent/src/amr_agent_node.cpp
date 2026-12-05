@@ -106,6 +106,8 @@ bool AmrAgentNode::init()
             m_current_task_id = msg->current_task_id;
             m_behavior_navigating = msg->navigating;
             m_battery = msg->battery;
+            m_charging = msg->charging;
+            m_battery_low = msg->battery_low;
         });
 
     m_robot_pose_sub = this->create_subscription<amr_interfaces::msg::RobotPose>(
@@ -302,6 +304,8 @@ void AmrAgentNode::publishRobotStatus()
     root["state"] = state;
     root["online"] = true;
     root["battery"] = m_battery;
+    root["charging"] = m_charging;
+    root["battery_low"] = m_battery_low;
     root["pose"]["x"] = m_pose_valid ? m_pose_x : 0.0;
     root["pose"]["y"] = m_pose_valid ? m_pose_y : 0.0;
     root["pose"]["yaw"] = m_pose_valid ? m_pose_yaw : 0.0;

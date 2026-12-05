@@ -8,6 +8,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "geometry_msgs/msg/pose_stamped.hpp"
+#include "geometry_msgs/msg/twist.hpp"
 
 #include "amr_interfaces/action/amr_navigate_to_pose.hpp"
 #include "amr_interfaces/srv/get_robot_pose.hpp"
@@ -55,11 +56,13 @@ public:
 
 private:
     void poseSubscriptionCallback(const RobotPose::SharedPtr msg);
+    void publishZeroVelocity();
 
     rclcpp::Node::SharedPtr m_node;
     rclcpp_action::Client<AmrNavigateToPose>::SharedPtr m_action_client;
     rclcpp::Client<GetRobotPose>::SharedPtr m_pose_service_client;
     rclcpp::Subscription<RobotPose>::SharedPtr m_pose_sub;
+    rclcpp::Publisher<geometry_msgs::msg::Twist>::SharedPtr m_cmd_vel_pub;
 
     // 当前目标句柄：取消 / 状态查询用（每次发送后更新）
     GoalHandle::SharedPtr m_current_goal_handle;

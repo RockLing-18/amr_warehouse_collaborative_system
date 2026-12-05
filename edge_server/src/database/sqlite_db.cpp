@@ -1926,4 +1926,33 @@ bool SQLiteDB::ExpireLeases(const std::string& now, std::vector<ResourceLease>& 
     return ok;
 }
 
+bool SQLiteDB::InsertBatteryLogEvent(
+    const std::string& robot_id,
+    const std::string& event_type,
+    double soc)
+{
+    std::lock_guard<std::mutex> lock(m_Mu);
+    if(!m_pDB)
+        return false;
+
+    const char* sql = R"(
+        INSERT INTO tbl_robot_battery_log(robot_id, event_type, soc, timestamp)
+        VALUES(?,?,?,?);
+    )";
+    sqlite3_stmt* stmt = nullptr;
+    if(sqlite3_prepare_v2(m_pDB, sql, -1, &stmt, nullptr) != SQLITE_OK)
+    {
+        LOG_ERROR("prepare insert battery log failed:{}", sqlite3_errmsg(m_pDB));
+        return false;
+    }
+    std::string now = nowIso8601();
+    sqlite3_bind_text(stmt, 1, robot_id.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(stmt, 2, event_type.c_str(), -1, SQLITE_TRANSIENT);
+    sqlite3_bind_double(stmt, 3, soc);
+    sqlite3_bind_text(stmt, 4, now.c_str(), -1, SQLITE_TRANSIENT);
+    bool ok = sqlite3_step(stmt) == SQLITE_DONE;
+    sqlite3_finalize(stmt);
+    return ok;
+}
+
 }

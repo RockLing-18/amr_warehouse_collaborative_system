@@ -1073,7 +1073,7 @@ V1 至少应维护以下逻辑数据对象：
 | 数据对象 | 关键字段 | 说明 |
 | --- | --- | --- |
 | 机器人注册信息 | `robot_id`、`instance_id`、`warehouse_id`、`register_timestamp` | Edge Server 维护 AMR 接入信息，区分业务身份与仿真实例。 |
-| 机器人运行状态 | `robot_id`、`state`、`online`、`battery`、`pose`、`task_id`、`timestamp` | 用于机器人列表、状态查询和异常识别。 |
+| 机器人运行状态 | `robot_id`、`state`、`online`、`battery`、`charging`、`battery_low`、`pose`、`task_id`、`timestamp` | 用于机器人列表、状态查询和异常识别；`charging`/`battery_low` 供 Edge 记录电量关键事件。 |
 | 地图包 | `warehouse_id`、`version`、`package_name`、`package_path`、`package_size`、`upload_time`、`activate` | 记录地图版本、文件位置和激活状态。 |
 | 运输任务 | `task_id`、`robot_ids`、`task_type`、`goal`、`status`、`created_at`、`updated_at` | 跨任务注入调用方、Edge、AMR 关联任务，是状态同步和幂等处理的核心。 |
 | 任务状态事件 | `task_id`、`status`、`reason`、`timestamp`、`source` | 记录任务状态变化，用于补报、审计和冲突诊断。 |

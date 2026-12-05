@@ -146,6 +146,22 @@ CREATE TABLE IF NOT EXISTS tbl_robot_status
 - `pose`：JSON 文本，例如 `{"x":1.0,"y":2.0,"theta":0.5}`。
 - `current_task_id`：当前任务，无任务时可为空。
 
+### 4.3.1 tbl_robot_battery_log
+
+机器人电量关键事件流水（V2）。由 `RobotManager` 对 `amr/{robot_id}/status` 的 `charging` / `battery_low` / `battery` 做边沿检测后写入。
+
+```sql
+CREATE TABLE IF NOT EXISTS tbl_robot_battery_log
+(
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    robot_id    TEXT NOT NULL,
+    event_type  TEXT NOT NULL
+                CHECK(event_type IN ('LOW_ENTERED','LOW_CLEARED','FULL','CHARGE_STARTED','CHARGE_STOPPED')),
+    soc         REAL NOT NULL,
+    timestamp   TEXT NOT NULL
+);
+```
+
 ### 4.4 tbl_task
 
 运输任务主记录。`robot_ids` 以 JSON 数组文本保存，保证与接口契约消息字段一致。

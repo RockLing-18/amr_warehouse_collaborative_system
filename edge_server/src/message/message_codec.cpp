@@ -106,6 +106,8 @@ bool MessageCodec::decodeRobotRunningStatus(const std::string& payload, RobotRun
         status.state = RobotStateFromString(root["state"].get<std::string>());
         status.online = true;
         status.battery = root.value("battery", 0.0);
+        status.charging = root.value("charging", false);
+        status.battery_low = root.value("battery_low", false);
         status.pose.x = root["pose"]["x"].get<double>();
         status.pose.y = root["pose"]["y"].get<double>();
         status.pose.yaw = root["pose"]["yaw"].get<double>();

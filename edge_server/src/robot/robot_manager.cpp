@@ -1,6 +1,7 @@
 #include "robot/robot_manager.h"
 #include "utils/LogDefine.h"
 #include "utils/CommonFunc.h"
+#include "database/sqlite_db.h"
 
 
 namespace edge_server
@@ -139,7 +140,21 @@ bool RobotManager::updateRobotStatus(const std::string& robot_id, const RobotRun
         return false;
     }
 
+    RobotRunningStatus prev = iter->second.getRunningStatus();
     iter->second.updateStatus(status);
+
+    auto& db = SQLiteDB::Instance();
+    if(!prev.battery_low && status.battery_low)
+        db.InsertBatteryLogEvent(robot_id, "LOW_ENTERED", status.battery);
+    else if(prev.battery_low && !status.battery_low)
+        db.InsertBatteryLogEvent(robot_id, "LOW_CLEARED", status.battery);
+    if(status.battery >= 99.9 && prev.battery < 99.9)
+        db.InsertBatteryLogEvent(robot_id, "FULL", status.battery);
+    if(!prev.charging && status.charging)
+        db.InsertBatteryLogEvent(robot_id, "CHARGE_STARTED", status.battery);
+    else if(prev.charging && !status.charging)
+        db.InsertBatteryLogEvent(robot_id, "CHARGE_STOPPED", status.battery);
+
     return true;
 }
 

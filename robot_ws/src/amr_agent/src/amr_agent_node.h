@@ -69,6 +69,8 @@ private:
     double m_pose_yaw = 0.0;
     bool m_pose_valid = false;
     float m_battery = 100.0f;
+    bool m_charging = false;
+    bool m_battery_low = false;
     rclcpp::TimerBase::SharedPtr m_register_timer;
     rclcpp::TimerBase::SharedPtr m_heartbeat_timer;
     rclcpp::TimerBase::SharedPtr m_status_watchdog_timer;

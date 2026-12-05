@@ -7,7 +7,7 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree, bt_groot2_port):
+def _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree, bt_groot2_port, auto_charge_enabled):
     use_sim_time_bool = use_sim_time.lower() == "true"
     launch_nav2_bool = launch_nav2.lower() == "true"
     use_bt_execution_bool = use_bt_execution.lower() == "true"
@@ -42,6 +42,7 @@ def _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree, 
                 "use_bt_execution": use_bt_execution_bool,
                 "bt_tree": bt_tree,
                 "bt_groot2_port": int(bt_groot2_port),
+                "auto_charge_enabled": auto_charge_enabled.lower() == "true",
             },
         ],
         output="screen",
@@ -71,6 +72,7 @@ def launch_setup(context):
     use_bt_execution = LaunchConfiguration("use_bt_execution").perform(context)
     bt_tree = LaunchConfiguration("bt_tree").perform(context)
     bt_groot2_port = LaunchConfiguration("bt_groot2_port").perform(context)
+    auto_charge_enabled = LaunchConfiguration("auto_charge_enabled").perform(context)
     separate_terminals = LaunchConfiguration("separate_terminals").perform(context)
 
     if separate_terminals.lower() == "true":
@@ -93,12 +95,14 @@ def launch_setup(context):
                     bt_tree,
                     "--bt-groot2-port",
                     bt_groot2_port,
+                    "--auto-charge-enabled",
+                    auto_charge_enabled,
                 ],
                 output="screen",
             )
         ]
 
-    return _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree, bt_groot2_port)
+    return _make_nodes(robot_id, use_sim_time, launch_nav2, use_bt_execution, bt_tree, bt_groot2_port, auto_charge_enabled)
 
 
 def generate_launch_description():
@@ -110,6 +114,7 @@ def generate_launch_description():
             DeclareLaunchArgument("use_bt_execution", default_value="false"),
             DeclareLaunchArgument("bt_tree", default_value="nav_leg"),
             DeclareLaunchArgument("bt_groot2_port", default_value="0"),
+            DeclareLaunchArgument("auto_charge_enabled", default_value="false"),
             DeclareLaunchArgument("separate_terminals", default_value="false"),
             OpaqueFunction(function=launch_setup),
         ]

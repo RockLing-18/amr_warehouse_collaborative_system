@@ -114,6 +114,8 @@ struct RobotRunningStatus
     bool online;
     uint64_t timestamp;
     double battery;
+    bool charging;
+    bool battery_low;
     Pose2D pose;
     std::string task_id;
 };

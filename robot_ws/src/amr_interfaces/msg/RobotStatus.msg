@@ -11,6 +11,8 @@ int32 STATE_SAFE_MODE=4
 int32 state
 
 float32 battery                 # 电量百分比 0~100
+bool charging                   # 是否在充电
+bool battery_low                # 是否低电量
 float64 position_x
 float64 position_y
 float64 yaw

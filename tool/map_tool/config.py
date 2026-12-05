@@ -16,5 +16,14 @@ OPTIONAL_WAREHOUSE_FILES = [
     "traffic_gates.yaml"
 ]
 
+# 窄道几何校验阈值（TBD-021/038/039：数值待 V2 联调实测，此处为校验用临时默认）
+TRAFFIC_GATE_VALIDATION = {
+    "min_l_pull": 2.0,
+    "min_release_clearance": 0.3,
+    "vehicle_width": 0.3,
+    "d_queue_spacing": 0.5,
+    "channel_width_margin": 0.2,
+}
+
 # 临时输出目录
 PACKAGE_DIR = "output"

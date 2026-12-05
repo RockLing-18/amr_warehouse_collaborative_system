@@ -828,6 +828,8 @@ MQTT Topic 统一定义在：
 
 `amr_interfaces/msg/BatteryState.msg`：`float32 battery`（0~100）+ `bool is_low` + `builtin_interfaces/Time stamp`。
 
+`amr_interfaces/msg/RobotStatus.msg`（V1 已有，V2 扩展）：`string robot_id`、`int32 state`（`STATE_IDLE=0` / `STATE_EXECUTING=1` / `STATE_CHARGING=2` / `STATE_ERROR=3` / `STATE_SAFE_MODE=4`）、`float32 battery`、`bool charging`、`bool battery_low`、`float64 position_x/position_y/yaw`、`bool navigating`、`string current_task_id`、`builtin_interfaces/Time stamp`。`charging` / `battery_low` 经 `amr/{robot_id}/status` 上报 Edge，用于 `tbl_robot_battery_log` 事件边沿检测。
+
 ### 8.3 MQTT JSON 编码
 
 字段一律 `snake_case`（SRS D-008）；`stamp` 在 JSON 中写为 `timestamp`（仿真时间秒，浮点）。QoS 1。
