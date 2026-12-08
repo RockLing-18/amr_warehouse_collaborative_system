@@ -16,6 +16,11 @@ websocket:
   port: 9000
   protocol: "robotList-protocol"
 
+# ============================================================================
+# mqtt = Edge <-> AMR 的**本地** broker 连接（内网，V1/V2 已有链路）
+#        Cloud 侧的连接不在这里，见文件末尾的 cloud 段。
+#        两条连接各自独立：不同的 broker、不同的凭据、不同的 client_id。
+# ============================================================================
 mqtt:
   host: "127.0.0.1"
   port: 1883
@@ -28,8 +33,46 @@ mqtt:
   keepalive: 12
   reconnect_interval: 5
 
+  # ---- 协议版本与会话（V3 起可配）----
+  # 3 = MQTT 3.1.1，5 = MQTT 5.0。本地 broker 是 EMQX 5.8.6，支持 5.0。
+  # 两条链路都用 5.0，避免「本地 v3、公网 v5」的语义分叉；
+  # 若本地 broker 换成不支持 5.0 的实现，把这一行改回 3 即可，其余配置不变。
+  mqtt_version: 5
+  # 持久会话：v3 映射 clean_session=false；v5 映射 clean_start=false + session_expiry。
+  persistent_session: true
+  # 仅 v5 生效：会话在 broker 上保留多久（秒）。
+  session_expiry_s: 300
+  # 仅 v5 生效：LWT 延迟发布（秒）。0 表示立即发布。
+  will_delay_s: 0
+  # 仅 v5 生效：publish 的 message_expiry_interval（秒）。0 表示不过期。
+  message_expiry_s: 0
+
 robot:
   list_period_ms: 20000
 
 log:
   level: "trace"
+
+# ============================================================================
+# cloud = Edge -> Cloud 公网链路（V3）。整段可省略，enable=false 时完全不启用，
+#         V1/V2 行为不变。
+#
+#         凭据不写在这里：
+#           1) 首次上线用 enroll_token 调 POST /api/v1/edge/enroll，换回
+#              MQTT 用户名/密码 + edge_token；
+#           2) 结果写入 credential_file（0600），之后启动直接读缓存；
+#           3) enroll_token 用完即可从环境变量撤掉。
+# ============================================================================
+cloud:
+  enable: false
+  api_base: "https://cloud.example.com"
+  # 支持 ${VAR} 注入；为空时只有在 credential_file 已有有效凭据时才能启动公网链路
+  enroll_token: "${CLOUD_ENROLL_TOKEN}"
+  credential_file: "/opt/amr/data/edge_credentials.json"
+  tls_enable: true
+  ca_file: ""
+  http_timeout_s: 10
+  enroll_retry_s: 30
+  heartbeat_interval_s: 5
+  pose_push_interval_ms: 1000
+  register_retry_s: 10

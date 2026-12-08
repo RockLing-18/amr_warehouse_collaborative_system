@@ -61,6 +61,59 @@ bool ConfigManager::load(const std::string& file)
         m_config.edge_amr_mqtt.will.topic = mqtt_topic::EDGE_SERVER_STATUS;
         m_config.edge_amr_mqtt.will.payload = R"({"status":"offline"})";
 
+        // MQTT 协议版本与会话：缺省仍是 3.1.1 + 持久会话，旧配置无需改动即可运行。
+        m_config.edge_amr_mqtt.mqtt_version = yaml["mqtt"]["mqtt_version"].as<int>(3);
+        m_config.edge_amr_mqtt.persistent_session = yaml["mqtt"]["persistent_session"].as<bool>(true);
+        m_config.edge_amr_mqtt.session_expiry_s = yaml["mqtt"]["session_expiry_s"].as<int>(300);
+        m_config.edge_amr_mqtt.will_delay_s = yaml["mqtt"]["will_delay_s"].as<int>(0);
+        m_config.edge_amr_mqtt.message_expiry_s = yaml["mqtt"]["message_expiry_s"].as<int>(0);
+
+        if(m_config.edge_amr_mqtt.mqtt_version != 3 && m_config.edge_amr_mqtt.mqtt_version != 5)
+        {
+            LOG_ERROR("config mqtt.mqtt_version must be 3 or 5, got {}",
+                      m_config.edge_amr_mqtt.mqtt_version);
+            return false;
+        }
+
+        // ---------------- Cloud 段（V3，公网侧，与上面的本地 mqtt 段是两个连接） ----------------
+        // 整段可选：没有 cloud 段时 enable=false，Edge 只跑 V1/V2 的本地链路。
+        auto cloudNode = yaml["cloud"];  // yaml-cpp 的 operator[] 非 const，此处不能加 const
+        m_config.cloud.enable = cloudNode["enable"].as<bool>(false);
+        m_config.cloud.api_base = cloudNode["api_base"].as<std::string>("");
+        m_config.cloud.enroll_token =
+            resolveSecret(cloudNode["enroll_token"].as<std::string>(""), "cloud.enroll_token");
+        m_config.cloud.credential_file =
+            cloudNode["credential_file"].as<std::string>("/opt/amr/data/edge_credentials.json");
+        m_config.cloud.ca_file = cloudNode["ca_file"].as<std::string>("");
+        m_config.cloud.tls_enable = cloudNode["tls_enable"].as<bool>(true);
+        m_config.cloud.http_timeout_s = cloudNode["http_timeout_s"].as<int>(10);
+        m_config.cloud.enroll_retry_s = cloudNode["enroll_retry_s"].as<int>(30);
+        m_config.cloud.heartbeat_interval_s = cloudNode["heartbeat_interval_s"].as<int>(5);
+        m_config.cloud.pose_push_interval_ms = cloudNode["pose_push_interval_ms"].as<int>(1000);
+        m_config.cloud.register_retry_s = cloudNode["register_retry_s"].as<int>(10);
+
+        if(m_config.cloud.enable)
+        {
+            if(m_config.cloud.api_base.empty())
+            {
+                LOG_ERROR("config cloud.enable=true but cloud.api_base is empty");
+                return false;
+            }
+            // 只在没有本地凭据缓存时才是致命问题；这里仅提示，由 CloudLink 判断缓存是否存在。
+            if(m_config.cloud.enroll_token.empty())
+            {
+                LOG_WARN("config cloud.enroll_token is empty, enrollment will fail "
+                         "unless {} already holds valid credentials",
+                         m_config.cloud.credential_file);
+            }
+            if(m_config.cloud.heartbeat_interval_s <= 0 ||
+               m_config.cloud.pose_push_interval_ms <= 0)
+            {
+                LOG_ERROR("config cloud heartbeat_interval_s and pose_push_interval_ms must be > 0");
+                return false;
+            }
+        }
+
 
         m_config.http.host = yaml["http"]["host"].as<std::string>();
         m_config.http.port = yaml["http"]["port"].as<int>();

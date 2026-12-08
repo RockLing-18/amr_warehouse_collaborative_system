@@ -8,11 +8,18 @@
 - Nav2
 - EMQX
 - C++17、CMake
-- Paho MQTT C++
+- Paho MQTT C++ **>= 1.2**（V3 起使用 MQTT 5.0：`mqtt::properties`、`set_clean_start`、`will_options(..., properties)` 都是 1.2 才有的 API；Ubuntu 22.04 的 `libpaho-mqttpp3-dev` 是 1.2.0，满足要求）
 - yaml-cpp
 - libwebsockets
 - libzip
 - SQLite
+
+```bash
+# 确认 Paho 版本（低于 1.2 时 CMake 会直接报错，不会放行到编译期）
+pkg-config --modversion paho-mqttpp3
+# Ubuntu 22.04
+sudo apt install libpaho-mqttpp3-dev
+```
 
 ## 2. Edge Server 构建
 

@@ -76,6 +76,7 @@
 - **凭据不下发客户端**：浏览器与小程序一律走 Cloud HTTPS 代理，**禁止直连 MQTT**（含 MQTT over WebSocket）。MQTT 凭据一旦到客户端，等于放弃 ACL。
 - **Topic 与常量**：跨公网 topic 固定为 `warehouse/{warehouse_id}/` 下的 `register`、`heartbeat`、`register/ack`、`robot/status`、`task`、`task/status`、`map/sync`；Edge 只订精确 topic，Cloud 用 `warehouse/+/...` 订阅。Edge 侧常量仍由 `common/mqtt/mqtt_topic.h` 定义，Cloud 侧维护一份镜像常量文件，**禁止在业务代码里手写字符串**。
 - **MQTT 5.0 不可降级**：`clean_start=false` + `session_expiry_interval`、LWT 带 `will_delay_interval=5`、任务消息 `message_expiry_interval=600`。降到 3.1.1 会同时丢掉会话恢复与延迟遗嘱，离线一夜后重连就会执行过期任务。
+- **Edge 进程内是两条独立 MQTT 连接**：`edge_server.yaml` 的 `mqtt` 段是 **Edge ↔ AMR 的本地 broker**（`amr/*`，凭据来自 `AMR_MQTT_PASSWORD`）；`cloud` 段是 **Edge → Cloud 公网 broker**（`warehouse/*`，凭据由 enroll 下发）。**不要把 `mqtt` 段当成 Cloud 连接去改**，也不要让两条链路共用 client_id、凭据或 topic 常量，详见规格 §7.2.8。
 - **任务消息必须带 `op`**（`CREATE` / `CANCEL`），**缺省等价 `CREATE`**，保证 V1/V2 的 Edge 实现与既有测试不受影响。publish 成功 ≠ 受理：30 s 内无 `task/status` 回执标 `DELIVERY_UNKNOWN`；Edge 按 `task_id` 幂等，重复任务返回 41002 视为成功。
 - **地图同步只认 `sha256`**：不比较时间戳（时钟漂移会误判方向）；两侧都改以 **Edge 为赢**；上传幂等返回 `deduplicated`；下载走 temp → 校验 → rename 原子替换，保留上一版 24 h 供回滚。
 - **位姿不落库**：Edge 1 Hz **全量聚合**推送（不做增量），Cloud 只保内存快照 + 每 5 s 降频落库。1 Hz 位姿入库一年约 31.5 亿行——这是存储选型的硬约束，不是性能优化。

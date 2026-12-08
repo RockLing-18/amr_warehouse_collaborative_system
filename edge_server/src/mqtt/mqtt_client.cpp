@@ -1,4 +1,5 @@
 #include "mqtt/mqtt_client.h"
+#include <cstdint>
 #include "utils/LogDefine.h"
 #include "utils/CommonFunc.h"
 #include "spdlog/fmt/fmt.h"
@@ -22,26 +23,77 @@ bool MqttClient::init(const MqttCfg& cfg)
 {
     try
     {
-        m_client = std::make_unique<mqtt::async_client>(cfg.url, cfg.client_id);
+        // MQTT 5.0 与 3.1.1 的差异不止是版本号：clean_start / session_expiry /
+        // will_delay / message_expiry 都是 v5 才有的语义。本地链路可以继续用 3.1.1，
+        // Cloud 链路必须用 5.0，两条连接各自独立，互不影响。
+        const bool isV5 = (cfg.mqtt_version == 5);
+        m_mqttVersion = isV5 ? 5 : 3;
+
+        mqtt::create_options createOpts(isV5 ? MQTTVERSION_5 : MQTTVERSION_3_1_1);
+        m_client = std::make_unique<mqtt::async_client>(cfg.url, cfg.client_id, createOpts);
         m_client->set_callback(*this);
-        m_options.set_mqtt_version(MQTTVERSION_3_1_1);
+        m_options.set_mqtt_version(isV5 ? MQTTVERSION_5 : MQTTVERSION_3_1_1);
         m_options.set_user_name(cfg.user);
         m_options.set_password(cfg.pwd);
         m_options.set_keep_alive_interval(cfg.keepalive);
         m_options.set_automatic_reconnect(1, cfg.reconnect_interval);
-        m_options.set_clean_session(false);
+
+        if(isV5)
+        {
+            // v5：clean_start=false + 非零 session expiry 才等价于「持久会话」。
+            // 只写 clean_start(false) 而不设 expiry，broker 仍会在连接断开时丢掉会话。
+            // 注意 connect_options 没有 set_session_expiry_interval 这个便捷方法，
+            // 只能通过 properties 设置（paho.mqtt.cpp 的既有设计）。
+            m_options.set_clean_start(!cfg.persistent_session);
+            if(cfg.persistent_session && cfg.session_expiry_s > 0)
+            {
+                mqtt::properties connProps;
+                connProps.add(mqtt::property(
+                    mqtt::property::SESSION_EXPIRY_INTERVAL,
+                    static_cast<uint32_t>(cfg.session_expiry_s)));
+                m_options.set_properties(connProps);
+            }
+        }
+        else
+        {
+            m_options.set_clean_session(!cfg.persistent_session);
+        }
+
         m_url = cfg.url;
         m_willEnable = cfg.will_msg_enable;
         if(cfg.will_msg_enable)
         {
-            mqtt::will_options will(
-                cfg.will.topic,
-                cfg.will.payload,
-                1,
-                true
-                );
+            if(isV5 && cfg.will_delay_s > 0)
+            {
+                // v5：LWT 延迟发布，网络闪断时不会立刻把 Edge 标成离线。
+                mqtt::properties willProps;
+                willProps.add(mqtt::property(
+                    mqtt::property::WILL_DELAY_INTERVAL,
+                    static_cast<uint32_t>(cfg.will_delay_s)));
+                mqtt::will_options will(
+                    cfg.will.topic,
+                    cfg.will.payload,
+                    1,
+                    true,
+                    willProps);
+                m_options.set_will(will);
+            }
+            else
+            {
+                if(cfg.will_delay_s > 0)
+                {
+                    LOG_WARN("mqtt.will_delay_s={} ignored: will delay requires MQTT 5.0, current version={}",
+                             cfg.will_delay_s, cfg.mqtt_version);
+                }
+                mqtt::will_options will(
+                    cfg.will.topic,
+                    cfg.will.payload,
+                    1,
+                    true
+                    );
 
-            m_options.set_will(will);
+                m_options.set_will(will);
+            }
             m_will = cfg.will;
         }
 
@@ -172,13 +224,24 @@ bool MqttClient::unsubscribe(const std::string& topic)
     }
 }
 
-bool MqttClient::publish(const std::string& topic, const std::string& payload, int qos, bool retain)
+bool MqttClient::publish(const std::string& topic, const std::string& payload, int qos, bool retain,
+                         int message_expiry_s)
 {
     try
     {
         auto msg = mqtt::make_message(topic, payload);
         msg->set_qos(qos);
         msg->set_retained(retain);
+        if(m_mqttVersion == 5 && message_expiry_s > 0)
+        {
+            // v5：broker 在消息过期后丢弃它。用于 Cloud 下发的任务，
+            // 防止 Edge 离线一夜后重连执行早已过期的指令。
+            mqtt::properties props;
+            props.add(mqtt::property(
+                mqtt::property::MESSAGE_EXPIRY_INTERVAL,
+                static_cast<uint32_t>(message_expiry_s)));
+            msg->set_properties(props);
+        }
         m_client->publish(msg);
         return true;
     }

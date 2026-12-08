@@ -557,6 +557,61 @@ sequenceDiagram
 - 需要"从列表移除"时用 `archived=1`（V3 只留 DB 字段，不做界面，属运维操作）；
 - `offline` 超过 7 天的记录，Cloud 启动时清理其地图 PNG 缓存（原始 zip 保留），避免磁盘随仓库数无限增长。
 
+#### 7.2.8 Edge 侧配置段划分：`mqtt` 是本地链路，`cloud` 是公网链路
+
+**这一节是为了避免一类具体错误**：把 `edge_server/config/edge_server.yaml` 里已有的 `mqtt` 段当成 Cloud 连接去改。它不是。
+
+| 配置段 | 连接对象 | 谁在用 | 凭据来源 | 传输 |
+| --- | --- | --- | --- | --- |
+| `mqtt`（V1/V2 已有） | 内网/本机的 broker | Edge ↔ AMR（`amr/*` topic） | `.env` 的 `AMR_MQTT_PASSWORD`，全局共享账号 | 明文 `tcp://` 或内网 TLS |
+| `cloud`（V3 新增） | 公网 broker | Edge ↔ Cloud（`warehouse/*` topic） | **enroll 动态下发**，一仓一密；缓存在 `edge_credentials.json`（0600） | TLS `ssl://`，端口 8883 |
+
+因此 Edge 进程内是**两个 `MqttClient` 实例**、两条独立连接：
+
+| | 本地链路 | 公网链路 |
+| --- | --- | --- |
+| 用途 | 下发/接收 AMR 任务、状态、路权 | 注册、心跳、位姿聚合、任务上行、地图同步通知 |
+| client_id | `edge_server_001`（现有） | 由 enroll 结果给出，建议 `edge_{warehouse_id}_{随机后缀}` |
+| 会话 | `persistent_session: true`，`session_expiry_s: 300` | 同上，`session_expiry_s: 3600` |
+| LWT | `edge_server/status` → offline（**AMR 侧看 Edge 是否活着**） | `warehouse/{id}/register` → offline，`will_delay_s: 5`（**Cloud 侧看 Edge 是否活着**） |
+| 建议版本 | v5（EMQX 5.8.6 支持），也可留 v3 | **必须 v5** |
+
+**配置样例**（`cloud` 段可整段省略，省略即 `enable=false`，V1/V2 行为不变）：
+
+```yaml
+mqtt:                       # Edge <-> AMR，本地 broker
+  host: "127.0.0.1"
+  port: 1883
+  username: "edge_amr"
+  password: "${AMR_MQTT_PASSWORD}"
+  client_id: "edge_server_001"
+  mqtt_version: 5
+  persistent_session: true
+  session_expiry_s: 300
+
+cloud:                      # Edge -> Cloud，公网 broker（V3）
+  enable: true
+  api_base: "https://cloud.example.com"
+  enroll_token: "${CLOUD_ENROLL_TOKEN}"     # 只用于首次 enroll，成功后可从环境撤掉
+  credential_file: "/opt/amr/data/edge_credentials.json"
+  tls_enable: true
+  ca_file: ""                               # 为空则用系统 CA；自签时填路径
+  heartbeat_interval_s: 5
+  pose_push_interval_ms: 1000
+```
+
+**代码落点**（`edge_server/src/`）：
+
+| 文件 | 改动 |
+| --- | --- |
+| `types.h` | `MqttCfg` 增加 `mqtt_version` / `persistent_session` / `session_expiry_s` / `will_delay_s` / `message_expiry_s`；新增 `CloudCfg` |
+| `config/config.cpp` | 解析上述字段（缺省值保持 V2 行为）与可选的 `cloud` 段 |
+| `mqtt/mqtt_client.cpp` | 按版本选 v5/v3；v5 用 `clean_start` + `session_expiry`；`will_options` 带 `WILL_DELAY_INTERVAL`；`publish` 支持 `MESSAGE_EXPIRY_INTERVAL` |
+| `mqtt/mqtt_topic.h`（`common/`） | 新增 `CLOUD_REGISTER` / `CLOUD_REGISTER_ACK` / `CLOUD_HEARTBEAT` / `CLOUD_ROBOT_STATUS` / `CLOUD_MAP_SYNC` 及构造函数 |
+| `cloud/`（新增） | `CloudLink`（第二个 `MqttClient`）、`EnrollClient`（HTTPS）、`CredentialStore`（落盘 0600）、`PoseAggregator`（1 Hz） |
+
+> `amr/{robot_id}/status`（AMR → Edge）与 `warehouse/{id}/robot/status`（Edge → Cloud）**不是同一条消息**，前者是单机上报，后者是聚合后的一次性全量。名字相近，代码里分别用 `mqtt_topic::ROBOT_STATUS` 与 `mqtt_topic::CLOUD_ROBOT_STATUS`，不要互相复用。
+
 ### 7.3 组件职责
 
 | 组件 | 职责 | 不做 |

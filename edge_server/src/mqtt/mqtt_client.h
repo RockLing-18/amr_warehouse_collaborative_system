@@ -24,9 +24,13 @@ public:
     void disconnect();
     bool subscribe(const std::string& topic, int qos = 1);
     bool unsubscribe(const std::string& topic);
-    bool publish(const std::string& topic, const std::string& payload, int qos = 1, bool retain = false);
+    // message_expiry_s 仅 MQTT 5.0 生效（0 表示不过期）。Cloud 下发的任务消息带
+    // 600 s 过期，避免 Edge 离线一夜后重连执行早已过期的任务。
+    bool publish(const std::string& topic, const std::string& payload, int qos = 1,
+                 bool retain = false, int message_expiry_s = 0);
     void setMessageCallback(MessageCallback cb);
     void setSubscribe(const std::string& topic, int qos = 1);  // 仅设置,不立马生效, 连接成功后生效
+    bool isV5() const { return m_mqttVersion == 5; }
 
 private:
     void connected(const std::string& cause) override;
@@ -42,6 +46,7 @@ private:
     mqtt::connect_options m_options;
     MessageCallback m_callback;
     std::string m_url;
+    int m_mqttVersion{3};
     MqttMessage m_will;
     bool m_willEnable{false};
     std::unordered_map<std::string, int> m_subscriptionMap;

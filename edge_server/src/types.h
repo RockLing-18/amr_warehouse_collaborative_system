@@ -56,6 +56,38 @@ struct MqttCfg
     bool tls_enable{false};
     bool will_msg_enable{false};
     MqttMessage will;
+
+    // ---- MQTT 协议版本与会话（V3 起可配，默认保持 V2 行为）----
+    // 5 => MQTT 5.0（EMQX 5.8.6 支持），3 => MQTT 3.1.1。
+    // 与 Cloud 的链路必须用 5.0（session_expiry / will_delay / message_expiry 都是 v5 特性）；
+    // 与 AMR 的本地链路可以用 v5 也可以留在 3.1.1，两者互不影响。
+    int mqtt_version{3};
+    // 持久会话：v3 映射 clean_session=false，v5 映射 clean_start=false。
+    bool persistent_session{true};
+    // 仅 v5 生效：会话过期时间（秒）。断线期间 Cloud 下发的任务靠它兜住。
+    int session_expiry_s{300};
+    // 仅 v5 生效：LWT 延迟发布（秒）。避免网络闪断立刻误报离线。
+    int will_delay_s{0};
+    // 仅 v5 生效：publish 的 message_expiry_interval（秒），0 表示不过期。
+    int message_expiry_s{0};
+};
+
+// Edge -> Cloud 连接配置（V3）。本地 broker 的配置仍在 MqttCfg / yaml 的 mqtt 段，
+// 两者是两个独立连接：cloud 段只描述公网侧，凭据由 enroll 动态下发并落盘缓存。
+struct CloudCfg
+{
+    bool enable{false};
+    std::string api_base;          // 例如 https://cloud.example.com
+    std::string enroll_token;      // 支持 ${ENV} 注入；仅首次 enroll 用
+    std::string credential_file;   // enroll 结果缓存（0600），含 mqtt 凭据与 edge_token
+    std::string ca_file;           // Cloud broker 的 CA，启用 TLS 时必填
+    bool tls_enable{true};
+
+    int http_timeout_s{10};        // 单次 HTTPS 超时
+    int enroll_retry_s{30};        // enroll 失败重试间隔
+    int heartbeat_interval_s{5};   // 心跳周期
+    int pose_push_interval_ms{1000};  // 位姿聚合推送周期（1 Hz）
+    int register_retry_s{10};      // register 未收到 ack 时的重发间隔
 };
 
 struct HttpCfg
@@ -74,6 +106,7 @@ struct Config
     Robot robot;
     LogCfg log;
     MqttCfg edge_amr_mqtt;
+    CloudCfg cloud;
     HttpCfg http;
     SqliteCfg sqlite;
 };

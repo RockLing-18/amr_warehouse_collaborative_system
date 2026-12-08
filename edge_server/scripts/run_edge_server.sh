@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# 启动 Edge Server：从仓库根目录的 .env 注入 MQTT 凭据。
-# 配置文件里只保留 ${AMR_MQTT_PASSWORD} 占位符，真实值不进入仓库。
+# 启动 Edge Server：从仓库根目录的 .env 注入凭据。
+# 配置文件里只保留占位符，真实值不进入仓库：
+#   AMR_MQTT_PASSWORD   —— 本地 broker（Edge <-> AMR）密码
+#   CLOUD_ENROLL_TOKEN  —— 仅首次 enroll 用；cloud.enable=true 时才需要
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

@@ -13,7 +13,12 @@ endif()
 find_package(Threads REQUIRED)
 find_package(PkgConfig REQUIRED)
 find_package(yaml-cpp REQUIRED)
-find_package(PahoMqttCpp REQUIRED)
+# MQTT 5.0 需要 paho.mqtt.cpp >= 1.2：
+#   mqtt::properties、connect_options::set_clean_start / set_session_expiry_interval、
+#   will_options(..., const properties&) 都是 1.2 起才有的 API。
+# 低于此版本时不要让它报一屏模板错误，就在这里停下并说清原因。
+# Ubuntu 22.04 的 libpaho-mqttpp3-dev 为 1.2.0，可直接满足。
+find_package(PahoMqttCpp 1.2 REQUIRED)
 
 pkg_check_modules(
     LIBWEBSOCKETS

@@ -94,7 +94,7 @@ V3 对 Edge 的要求只有一句：**在不改变 V1/V2 已验证语义的前�
 | --- | --- | --- |
 | **enroll** | `POST /api/v1/edge/enroll`，Bearer enrollment token，换 MQTT 凭据（username / password / broker 地址 / 有效期） | `401` / 凭据被吊销 → **停手 + 告警**，禁止重试；网络错 / 5xx → 指数退避重试 |
 | **凭据缓存** | 落盘 `0600`，启动优先读缓存，避免每次冷启动打 enroll | 缓存损坏/过期 → 删除后重新 enroll（与 401 的处置相反，必须分成两条分支） |
-| **MQTT 连接** | MQTT 5.0 + TLS 8883，`clean_start=false` + `session_expiry`，`username/password` 走 CONNECT | 认证失败 → 删缓存重 enroll；断线 → 指数退避重连，**不阻塞** `TaskService` |
+| **MQTT 连接** | 公网链路：MQTT 5.0 + TLS 8883，`clean_start=false` + `session_expiry`，`username/password` 走 CONNECT。**这是第二个 `MqttClient` 实例**，与本地 `mqtt` 段（Edge ↔ AMR，`amr/*`）并行、互不影响，见规格 §7.2.8 | 认证失败 → 删缓存重 enroll；断线 → 指数退避重连，**不阻塞** `TaskService` |
 | **retained 注册** | 连上后发布 retained `warehouse/{id}/register`（宣告上线） | 收到 `register/ack` 拒绝（同名冲突）→ **停止重试并告警**，不得刷屏 |
 | **心跳 + LWT** | `heartbeat` 5 s；CONNECT 时登记 will（`offline`，retain，`will_delay_interval=5 s`） | 进程崩溃由 broker 代发离线遗嘱；`kill -9` 走心跳超时兜底 |
 | **1 Hz 聚合位姿** | 定时把**本仓库全部 AMR** 聚合成一条 `robot/status` 推送（不是每机一条） | 某台 AMR 数据陈旧时如实带 `stale` 标记，**不做外推** |
