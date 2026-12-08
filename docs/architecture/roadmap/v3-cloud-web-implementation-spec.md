@@ -608,6 +608,7 @@ cloud:                      # Edge -> Cloud，公网 broker（V3）
 | `config/config.cpp` | 解析上述字段（缺省值保持 V2 行为）与可选的 `cloud` 段 |
 | `mqtt/mqtt_client.cpp` | 按版本选 v5/v3；v5 用 `clean_start` + `session_expiry`；`will_options` 带 `WILL_DELAY_INTERVAL`；`publish` 支持 `MESSAGE_EXPIRY_INTERVAL` |
 | `mqtt/mqtt_topic.h`（`common/`） | 新增 `CLOUD_REGISTER` / `CLOUD_REGISTER_ACK` / `CLOUD_HEARTBEAT` / `CLOUD_ROBOT_STATUS` / `CLOUD_MAP_SYNC` 及构造函数 |
+| `http/http_client.cpp` | 复用已有 cpp-httplib：`Client("https://…")` 单参构造才走 TLS（`Client(host, port)` 恒为明文）；CMake 全局开 `CPPHTTPLIB_OPENSSL_SUPPORT` 并链 `OpenSSL::SSL/Crypto` |
 | `cloud/`（新增） | `CloudLink`（第二个 `MqttClient`）、`EnrollClient`（HTTPS）、`CredentialStore`（落盘 0600）、`PoseAggregator`（1 Hz） |
 
 > `amr/{robot_id}/status`（AMR → Edge）与 `warehouse/{id}/robot/status`（Edge → Cloud）**不是同一条消息**，前者是单机上报，后者是聚合后的一次性全量。名字相近，代码里分别用 `mqtt_topic::ROBOT_STATUS` 与 `mqtt_topic::CLOUD_ROBOT_STATUS`，不要互相复用。

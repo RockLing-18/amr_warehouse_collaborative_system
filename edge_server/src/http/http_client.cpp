@@ -1,13 +1,44 @@
-﻿//#define CPPHTTPLIB_OPENSSL_SUPPORT  开启则可使用https
 #include "http/http_client.h"
 #include "httplib/httplib.h"
 #include <memory>
 #include <stdexcept>
 #include "utils/LogDefine.h"
 
+namespace
+{
+// 允许调用方把 base_url 写成 "https://host/" 或 "https://host/api"，统一去掉尾部斜杠，
+// 避免拼出 "//api/v1/..." 这种路径。
+std::string trimTrailingSlash(std::string s)
+{
+	while(!s.empty() && s.back() == '/')
+		s.pop_back();
+	return s;
+}
+}
 
-HttpClient::HttpClient(const std::string& host, int port):m_host(host), m_port(port)
+HttpClient::HttpClient(const std::string& host, int port)
+	: m_base_url("http://" + host + ":" + std::to_string(port))
 {}
+
+HttpClient::HttpClient(const std::string& base_url)
+	: m_base_url(trimTrailingSlash(base_url))
+{}
+
+void HttpClient::set_timeout(int connect_sec, int read_sec)
+{
+	m_connect_timeout = connect_sec > 0 ? connect_sec : 10;
+	m_read_timeout = read_sec > 0 ? read_sec : 30;
+}
+
+void HttpClient::set_ca_cert_path(const std::string& ca_file)
+{
+	m_ca_file = ca_file;
+}
+
+void HttpClient::set_bearer_token(const std::string& token)
+{
+	m_bearer_token = token;
+}
 
 HttpResponseRet HttpClient::get(const std::string& path)
 {
@@ -34,53 +65,65 @@ HttpResponseRet HttpClient::request(const std::string& method,
 	const std::string& body,
 	const std::string& content_type)
 {
-	// 这里是 Client，不是 SSLClient
-	httplib::Client cli(m_host, m_port);
+	// 单参构造：由 scheme 决定走 TLS 还是明文。
+	// 不能写成 Client(host, port)——那个重载强制使用明文 ClientImpl，即使 port=443 也不加密。
+	httplib::Client cli(m_base_url);
 
-	cli.set_connection_timeout(3, 0);
-	cli.set_read_timeout(3, 0);
-	cli.set_write_timeout(3, 0);
+	cli.set_connection_timeout(m_connect_timeout, 0);
+	cli.set_read_timeout(m_read_timeout, 0);
+	cli.set_write_timeout(m_read_timeout, 0);
 
-	LOG_DEBUG("request http, ip:{},  port:{}, path:{}", m_host, m_port, path);
+#ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+	// 自签 / 私有 CA 时由调用方给出 bundle；为空则用系统 CA（公网 Let's Encrypt 走这条）。
+	if(!m_ca_file.empty())
+	{
+		cli.set_ca_cert_path(m_ca_file);
+	}
+#endif
+
+	httplib::Headers headers;
+	if(!m_bearer_token.empty())
+	{
+		headers.emplace("Authorization", "Bearer " + m_bearer_token);
+	}
+
+	LOG_DEBUG("request {}, base:{}, path:{}", method, m_base_url, path);
 
 	httplib::Result res;
 
 	if (method == "GET")
 	{
-		res = cli.Get(path.c_str());
+		res = cli.Get(path.c_str(), headers);
 	}
 	else if (method == "POST")
 	{
-		res = cli.Post(path.c_str(), body, content_type.c_str());
+		res = cli.Post(path.c_str(), headers, body, content_type.c_str());
 	}
 	else if (method == "PUT")
 	{
-		res = cli.Put(path.c_str(), body, content_type.c_str());
+		res = cli.Put(path.c_str(), headers, body, content_type.c_str());
 	}
 	else if (method == "DELETE")
 	{
-		res = cli.Delete(path.c_str());
+		res = cli.Delete(path.c_str(), headers);
 	}
 
 	HttpResponseRet resRet;
 
 	if (res)
 	{
-		int status = res->status;
+		resRet.status = res->status;
+		// 4xx/5xx 也保留响应体：enroll 被拒时靠 error_code 区分「token 失效」与「仓库已被占用」。
+		resRet.body = std::move(res->body);
 
-		if (status >= 200 && status < 300)
+		if (res->status >= 200 && res->status < 300)
 		{
 			resRet.succeed = true;
-
-			if (status == 204)
-				resRet.body = "";
-			else
-				resRet.body = std::move(res->body);
 		}
 		else
 		{
 			resRet.succeed = false;
-			resRet.errMsg = "HTTP Error " + std::to_string(status) + ": " + res->reason;
+			resRet.errMsg = "HTTP Error " + std::to_string(res->status) + ": " + res->reason;
 		}
 	}
 	else
