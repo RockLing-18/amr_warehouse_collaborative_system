@@ -3,13 +3,22 @@
 **Status:** Planned
 **所属路线图:** [`../version-roadmap.md`](../version-roadmap.md)
 **版本主题:** 在 AMR 上加装机械臂，实现「停稳后抓取」，替换行为树的 `Grasp` 占位叶节点
-**前置依赖:** V3 完成（货箱模型与 attach/detach 已可用）、V2 完成（BT 骨架、急停与安全边界已就位）
+**前置依赖:** V3 完成（Cloud/Web 与 Edge 单向出站链路已就位）、V2 完成（BT 骨架、急停与安全边界已就位）
 
 ---
 
 ## 1. 目标
 
-在 AMR 本体上增加机械臂与夹爪，把 V2 行为树中 `Grasp` / `Place` 两个**占位叶节点**替换为真实的抓取动作实现，使货物从「随车挂载」升级为「被机械臂拿起/放下」，补齐感知—决策—执行闭环中的执行环节。
+在 AMR 本体上增加机械臂与夹爪，把 V2 行为树中 `Grasp` / `Place` 两个**占位叶节点**替换为真实的抓取动作实现，使货物从「数据变化」升级为「被机械臂拿起/放下」，补齐感知—决策—执行闭环中的执行环节。
+
+本版分**两个阶段**，顺序不可颠倒：
+
+| 阶段 | 内容 | 出口条件 |
+| --- | --- | --- |
+| **P1 货箱物理化**（原 V3 台阶，2026-12-08 移交） | 货箱 SDF + `goods_id` → 模型映射 + `attach/detach`，仍由 `GRASPING` / `PLACING` 状态推进触发 | 取货时货箱挂到 AMR 随车移动、放货时卸下；多机不抢同一模型（TBD-028） |
+| **P2 机械臂抓取** | 臂 + 夹爪模型、控制器、`GraspAction` / `PlaceAction`、成功判定、安全互锁 | 真实抓取成功/失败可观测、不翻车、多机隔离保持 |
+
+> **为什么本版含 P1**：V3 已收窄为「只加通道与观察层」，不碰仿真与机器人本体（见 [`v3-cloud-web.md`](v3-cloud-web.md) §2.2）。原来「货箱先于机械臂」的降变量理由仍然成立，只是这个台阶改由本版内部消化，不再单占一个版本。P1 完成即可演示「搬运」，P2 才引入臂。
 
 > **版本决策依据**：项目所有者倾向将机械臂装在 AMR 上（移动操作 / mobile manipulation），而非工位侧固定臂。该选择更贴近具身智能方向、演示画面更强、闭环更完整，但引入复合系统的风险也更高，因此本任务书采用「**车顶臂 + 仅停稳后抓取**」的收敛方案，见 2.2 与 3.5。
 
@@ -19,10 +28,11 @@
 
 ### 2.1 In Scope
 
+- **P1**：货箱模型（world / SDF）、`goods_id` → 模型映射、`attach/detach` 能力，触发时机复用 `GRASPING` / `PLACING`（TBD-028）。
 - AMR 本体新增机械臂 + 夹爪模型、关节控制器、TF 链。
 - `GraspAction` / `PlaceAction`：替换 V2 BT 的 `Grasp` / `Place` 占位节点。
 - 抓取成功/失败判定、失败重试与回退。
-- 与 V3 货箱模型的 attach/detach 对接。
+- **P2 接管 P1 的触发点**：`attach/detach` 改由臂动作触发（而不是状态推进直接触发），并增加成功/失败回调。
 - 安全互锁：底盘锁止、`cmd_vel` 仲裁、急停双切、碰撞防护。
 - 低电量抢占边界与机械臂耗电档位（V2 移交，见 3.6）：明确 BT `ReactiveFallback(BatteryOK?)` 能否打断臂动作，并按需启用 D 方案的 `MODE_ARM_ACTIVE` 扩展。
 - 多机 namespace 下的模型、控制器、规划配置生成。
@@ -47,7 +57,7 @@
 | 真实硬件驱动、实机验证 | SRS 2.4 明确排除 |
 | 改变 V1/V2 已冻结的契约（INV-01~12） | 冻结 |
 | 修改 V2 行为树的**父树结构**、Guard、Fallback、任务级 FSM | 见 3.2，仅替换叶节点 |
-| 改变 V3 货箱模型、触发时机与 `goods_status` 语义 | 见 3.4 |
+| 改变 P1 已冻结的货箱模型命名、`goods_id` 映射规则与 `goods_status` 语义 | 见 3.4 |
 
 ### 2.4 一条质量红线
 
@@ -145,17 +155,19 @@ V2 树（不变）
 
 ---
 
-### 3.4 与 V3 货箱模型的对接
+### 3.4 P1 与 P2 的接缝：货箱模型 → 机械臂抓取
 
-| V3 已有（保持不变） | V4 变化点 |
+P1（货箱物理化）先独立成立：货箱在仿真里真实存在、随车移动，触发点仍是 V2 的 `GRASPING` / `PLACING` 状态推进。P2 只把「触发挂载的那一下」换成 `GraspAction` / `PlaceAction`。
+
+| P1 交付（P2 不得改动） | P2 变化点 |
 | --- | --- |
-| 货箱 SDF / world、goods→模型映射配置 | 由 `GraspAction` / `PlaceAction` 触发挂载与卸载，而不是由状态推进直接触发 |
-| attach/detach 能力 | 增加成功/失败回调给 BT 节点 |
-| 触发时机（`GRASPING` / `PLACING`） | 不变 |
-| 多机模型实例隔离 | 不变，臂侧需带同样的 `robot_id` / `instance_id` 维度 |
+| 货箱 SDF / world、`goods_id` → 模型映射配置 | 由 `GraspAction` / `PlaceAction` 触发挂载与卸载，而不是由状态推进直接触发 |
+| `attach/detach` 能力 | 增加成功/失败回调给 BT 节点 |
+| 触发时机仍是 `GRASPING` / `PLACING`（对外 `task_state` 语义不变） | 触发者从「状态推进」换成「臂动作返回成功」，对外状态机不变 |
+| 多机模型实例隔离（`robot_id` / `instance_id`） | 不变，臂侧需带同样的维度 |
 | `goods_status` 四量语义 | **不变**（INV-07） |
 
-**不得**为了机械臂重新设计货箱模型或改动任务状态语义。
+**不得**为了机械臂重新设计货箱模型，也不得改动任务状态语义。
 
 ---
 
@@ -167,7 +179,7 @@ V2 树（不变）
 3. GraspAction：
    3.1 读取 goods_id 与货箱实例位姿
    3.2 臂移动到预抓取位 -> 闭合夹爪 -> 接触/闭合反馈判定
-   3.3 成功：触发 V3 attach，货物挂到臂/车体
+   3.3 成功：触发 P1 的 attach，货物挂到臂/车体
    3.4 失败：按 TBD-031 判定，回安全位，交 Retry / Fallback
 4. 臂回安全位，解除锁止
 5. BT 继续 NavigateToPose 到放货点
@@ -209,7 +221,7 @@ V2 树（不变）
 | BT 节点 | `Grasp` / `Place` 占位节点 → `GraspAction` / `PlaceAction` | `amr_behavior_manager` 的 BT XML 与 bt_nodes | **仅替换叶节点** |
 | MQTT / HTTP / SQLite | **不变** | — | 冻结 |
 | ROS2 消息 | 原则上不新增；若需臂状态反馈优先走内部 topic 且不进 `amr_common` 对外常量 | `amr_common/ros_interface_names.h` | 尽量不变 |
-| 仿真 | 货箱 attach/detach 增加成功回调；mass/inertia 重调 | `simulation_ws/`、`amr_description/` | 新增 |
+| 仿真 | P1：货箱 SDF / world + `goods_id` 映射 + `attach/detach`；P2：增加成功回调、mass/inertia 重调 | `simulation_ws/`、`data/`、`amr_description/` | 新增 |
 
 ---
 
@@ -222,13 +234,14 @@ V2 树（不变）
 | 新增 | `robot_ws/src/amr_arm_control/` 或 `amr_manipulation/`（建议新包，TBD-030） | 抓取动作服务 / 轨迹下发 / 成功判定 |
 | 新增 | `robot_ws/src/amr_behavior_manager/src/bt_nodes/grasp_action.cpp`、`place_action.cpp` | 替换占位节点，内部调上述包 |
 | 新增 | MoveIt2 配置包（若方案 B） | SRDF、kinematics、OMPL、按 `robot_id` 生成脚本 |
-| 新增 | `docs/architecture/adr/0004-onboard-manipulator.md`（建议） | 记录车顶臂 vs 工位臂的取舍、停稳后抓取边界、安全互锁 |
+| 新增 | `docs/architecture/adr/0005-onboard-manipulator.md`（建议） | 记录车顶臂 vs 工位臂的取舍、停稳后抓取边界、安全互锁（ADR-0004 已被 Cloud 公网部署占用） |
 | 修改 | `robot_ws/src/amr_description/urdf/amr.urdf.xacro` | 组装臂与夹爪 |
 | 修改 | `robot_ws/src/amr_description/config/amr_v1.yaml` | 几何参数与 mass/inertia（TBD-032） |
 | 修改 | `robot_ws/src/amr_description/launch/spawn_amr.launch.py` | 注入臂控制器 YAML；确认多机 namespace 不冲突 |
 | 修改 | `robot_ws/src/amr_behavior_manager/behavior_trees/*.xml` | **仅** `Grasp` / `Place` 节点实现替换 |
 | 修改 | `robot_ws/src/amr_behavior_manager/package.xml`、`CMakeLists.txt` | 新增依赖需成对声明 |
-| 修改 | V3 货箱 attach/detach 实现 | 增加成功/失败回调 |
+| 新增 | `data/warehouse_01/`、`simulation_ws/`（P1） | 货箱 SDF / world 与 `goods_id` → 模型映射（TBD-028） |
+| 修改 | P1 货箱 attach/detach 实现（P2） | 增加成功/失败回调，触发者改为臂动作 |
 | 修改 | `docs/requirements/srs.md` 2.4 / 8 章、`interface-contract.md`、`system.md`、`amr.md`、`amr-application-design.md` | **需项目所有者授权后修改** |
 | 修改 | `README.md`、`docs/assets/architecture.svg` | 版本范围与架构图 |
 | **禁止改动** | V2 BT 父树、任务级 FSM、`task_state` 枚举、MQTT 契约、SQLite 业务表、`amr_common` 现有常量语义 | 冻结 |
@@ -244,7 +257,7 @@ V2 树（不变）
 | `docs/architecture/system.md` | 架构图新增执行层 |
 | `docs/architecture/amr.md`、`amr-application-design.md` | 模型、控制器、抓取动作、安全互锁说明 |
 | `docs/architecture/task-state-machine.md` | 重申「BT 内部动作 ≠ 对外 task_state」 |
-| `docs/architecture/adr/README.md` | 新增 ADR-0004 索引 |
+| `docs/architecture/adr/README.md` | 新增 ADR-0005 索引 |
 | `docs/development/build-run.md` | 新增臂相关启动/编译步骤与依赖 |
 | `docs/development/nav2-tuning-notes.md` | 若 mass/inertia 影响导航，追加调参记录与快照 |
 | `README.md` / `docs/assets/architecture.svg` | 更新 |
@@ -254,14 +267,15 @@ V2 树（不变）
 
 ## 7. 实施顺序建议
 
-1. **先关闭 TBD-030 / TBD-031 / TBD-032**，产出 ADR-0004，按重大变更流程征得同意（车顶臂属架构调整）。
-2. **模型先行**：加 xacro 与惯量，先只做显示与 TF 验证，确认多机帧名不冲突、底盘不翻车。
-3. **控制器**：接入 `joint_trajectory_controller`，手动下发几个固定姿态验证臂能到位。
-4. **独立验证抓取**：暂不接 BT，用一个测试脚本跑「到位 → 闭合 → attach → detach」，确认成功/失败判定可靠（TBD-031）。
-5. **接入 BT**：只替换 `Grasp` / `Place` 两个叶节点，逐条核对父树与对外 `task_state` 未变。
-6. **安全互锁**：接 V2 急停，验证臂运动期间底盘锁止、ESTOP 双切。
-7. **失败路径**：注入抓取失败，验证 Retry / Fallback / 资源释放 / `CARRY_ABORTED` 上报。
-8. **验证与 DoD**：录制演示、文档同步、不变式复核。
+1. **先关闭 TBD-030 / TBD-031 / TBD-032**，产出 ADR-0005，按重大变更流程征得同意（车顶臂属架构调整）。
+2. **P1 独立成立**：货箱 SDF + `goods_id` 映射 + `attach/detach`，触发仍由 `GRASPING` / `PLACING` 状态推进（TBD-028）。此阶段就能演示「取货 → 随车移动 → 放货」，不涉及臂——**P1 出问题不阻塞 P2 的模型与控制器开发**。
+3. **P2 模型先行**：加 xacro 与惯量，先只做显示与 TF 验证，确认多机帧名不冲突、底盘不翻车。
+4. **控制器**：接入 `joint_trajectory_controller`，手动下发几个固定姿态验证臂能到位。
+5. **独立验证抓取**：暂不接 BT，用一个测试脚本跑「到位 → 闭合 → attach → detach」，确认成功/失败判定可靠（TBD-031）。
+6. **接入 BT**：只替换 `Grasp` / `Place` 两个叶节点，并把挂载触发点从状态推进切到臂动作返回；逐条核对父树与对外 `task_state` 未变。
+7. **安全互锁**：接 V2 急停，验证臂运动期间底盘锁止、ESTOP 双切。
+8. **失败路径**：注入抓取失败，验证 Retry / Fallback / 资源释放 / `CARRY_ABORTED` 上报。
+9. **验证与 DoD**：录制演示、文档同步、不变式复核。
 
 ---
 
@@ -272,7 +286,8 @@ V2 树（不变）
 - [ ] `joint_trajectory_controller` 可稳定到达预抓取/放置姿态。
 - [ ] 抓取成功/失败有**可观测依据**（非固定延时模拟），失败能被正确判定并触发 Retry / Fallback。
 - [ ] V2 行为树**父树结构、Guard、Fallback、Retry 完全未改**；对外 `task_state` 枚举与 V1 一致。
-- [ ] V3 货箱模型、触发时机、`goods_status` 四量语义未变；attach/detach 由 GraspAction 触发。
+- [ ] **P1**：取货时货箱挂到 AMR 并随车移动、放货时卸下；多机不抢同一模型；`goods_status` 四量语义未变。
+- [ ] **P2**：货箱 `attach/detach` 由 `GraspAction` / `PlaceAction` 触发（不再是状态推进直接触发），且对外 `task_state` 枚举与 V1 一致。
 - [ ] 臂运动前底盘锁止且车速为 0；ESTOP 同时切断底盘与臂控制器；显式复位后恢复。
 - [ ] TBD-037 已拍板并有实测：`GraspAction` 执行中低电量时按结论处理（建议不打断、在本节点返回后再回充），不出现「货物半 attach / 臂停半途」，且父树结构与 `task_state` 未变。
 - [ ] 抓取失败后臂回安全位、释放路权与配额、上报 `CARRY_ABORTED`。
@@ -288,6 +303,7 @@ V2 树（不变）
 
 | 编号 | 问题 | 需要明确的具体内容 | 开工前必须明确 |
 | --- | --- | --- | --- |
+| TBD-028 | 货箱模型与挂载（V3 移交，P1 阶段） | 货箱模型来源（新 SDF 还是复用 world）、`attach/detach` 插件选型、载重是否影响底盘动力学 | 是 |
 | TBD-030 | 机械臂形态与控制 | 自由度、夹爪类型、方案 A（预定义轨迹）还是 B（MoveIt2）、是否引入深度相机 | 是 |
 | TBD-031 | 抓取成功判定 | 接触检测 / 夹爪闭合反馈 / attach 回调 / 超时阈值；失败重试次数与回退策略 | 是 |
 | TBD-032 | 车顶臂对模型与 TF 的影响 | mass/inertia 重调范围、`base->arm` TF 链、多机 namespace 下规划配置生成方式 | 是 |

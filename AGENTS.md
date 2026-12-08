@@ -7,7 +7,8 @@
 - 需求权威文档为 `docs/requirements/srs.md`。
 - V1 只实现 SRS 中明确标记为 V1 且优先级为 Must 的需求。
 - V2 及后续版本规划不得自动转化为 V1 开发任务。
-- V1 不实现交通路权协调、电量管理、Cloud Platform、机械臂、视觉、完整 WMS/Web 平台。V2 的路权逻辑**并入 `amr_behavior_manager`（不设独立模块）**，电量管理由 `amr_power_manager` 承担。
+- V1 不实现交通路权协调、电量管理、机械臂、视觉、完整 WMS/Web 平台。**Cloud Platform 与 Web 看板自 V3 起实现，规则见 §4**；不得再以「V1 不实现 Cloud Platform」为由拒绝 V3 相关改动。V2 的路权逻辑**并入 `amr_behavior_manager`（不设独立模块）**，电量管理由 `amr_power_manager` 承担。
+- V3 与 V4 的边界：V3 只做「公网 Cloud Platform + Web 看板」以及 Edge 侧必要的配合逻辑；货箱物理挂载、机械臂、任何仿真 world / SDF / xacro 改动**一律不属 V3**（见 `docs/architecture/roadmap/v4-mobile-manipulation.md`）。
 
 ## 2. 文档规则
 
@@ -65,7 +66,27 @@
 - **V2 行为树与急停（2026-11-24 定案）**：行为树采用 BehaviorTree.CPP **v4** + Groot2；XML 放 `amr_behavior_manager/config/behavior_trees/`，自定义节点放 `src/`、头文件按需放 `include/`。V2 **不新增独立软件急停节点 / 接口**，急停语义由任务取消 / 异常路径的 `cancelNavigation()` + `cmd_vel` 归零承接。
 - **V2 lease 语义（2026-11-24 定案）**：新建 `tbl_resource_lease`，`lease_ttl` 自 Edge 授权 `GRANTED` 时刻起算，默认 60 s、无静默续租；`PENDING` 超时 60 s；`queue_seq` 单调递增。
 
-## 4. 开发规则
+## 4. V3 · Cloud Platform 与 Web 看板规则
+
+> 决策依据：[ADR-0004](docs/architecture/adr/0004-cloud-public-deployment-and-edge-outbound.md)。实现规格：[`v3-cloud-web-implementation-spec.md`](docs/architecture/roadmap/v3-cloud-web-implementation-spec.md)。REST 契约：[`openapi-v3.yaml`](docs/requirements/openapi-v3.yaml)。**本节与上述文档冲突时以本节为准，并同步修正文档。**
+
+- **链路方向不可协商（2026-12-08 定案）**：Cloud 在公网、Edge 在客户内网 NAT 后，**只有 Edge 单向出站**——HTTPS 负责注册与文件，MQTT 负责核心交互。Cloud 永不主动连接 Edge：不做端口映射、不做 VPN 穿透、不做服务发现、不做轮询。任何 `Cloud → Edge` 的 HTTP 调用都是调试债，必须被 `EDGE_ALLOW_DIRECT_HTTP`（默认 `false`）包住；关掉它之后功能不得降级为不可用，这是 M0 的验收条件。
+- **Edge 不得新增监听端口**。不接受「为了让 Cloud 拉数据，在 Edge 上再开一个 HTTP 服务」这类方案。
+- **两段式接入**：① `POST /api/v1/edge/enroll`（`Authorization: Bearer <enrollment_token>`）换 MQTT 凭据；② 连上 broker 后向 `warehouse/{warehouse_id}/register` 发 retained 上线宣告。凭据缓存到 `edge_credentials.json`（权限 `0600`），重启只读缓存、不再 enroll；**凭据不得写日志、不得进任何 retained 消息、不得长期驻留环境变量**。
+- **凭据不下发客户端**：浏览器与小程序一律走 Cloud HTTPS 代理，**禁止直连 MQTT**（含 MQTT over WebSocket）。MQTT 凭据一旦到客户端，等于放弃 ACL。
+- **Topic 与常量**：跨公网 topic 固定为 `warehouse/{warehouse_id}/` 下的 `register`、`heartbeat`、`register/ack`、`robot/status`、`task`、`task/status`、`map/sync`；Edge 只订精确 topic，Cloud 用 `warehouse/+/...` 订阅。Edge 侧常量仍由 `common/mqtt/mqtt_topic.h` 定义，Cloud 侧维护一份镜像常量文件，**禁止在业务代码里手写字符串**。
+- **MQTT 5.0 不可降级**：`clean_start=false` + `session_expiry_interval`、LWT 带 `will_delay_interval=5`、任务消息 `message_expiry_interval=600`。降到 3.1.1 会同时丢掉会话恢复与延迟遗嘱，离线一夜后重连就会执行过期任务。
+- **任务消息必须带 `op`**（`CREATE` / `CANCEL`），**缺省等价 `CREATE`**，保证 V1/V2 的 Edge 实现与既有测试不受影响。publish 成功 ≠ 受理：30 s 内无 `task/status` 回执标 `DELIVERY_UNKNOWN`；Edge 按 `task_id` 幂等，重复任务返回 41002 视为成功。
+- **地图同步只认 `sha256`**：不比较时间戳（时钟漂移会误判方向）；两侧都改以 **Edge 为赢**；上传幂等返回 `deduplicated`；下载走 temp → 校验 → rename 原子替换，保留上一版 24 h 供回滚。
+- **位姿不落库**：Edge 1 Hz **全量聚合**推送（不做增量），Cloud 只保内存快照 + 每 5 s 降频落库。1 Hz 位姿入库一年约 31.5 亿行——这是存储选型的硬约束，不是性能优化。
+- **Web 鉴权**：单管理员口令（哈希放环境变量，不建用户表）+ `HttpOnly; Secure; SameSite=Lax` cookie + CSRF；只读分享链接绑定单仓库，写操作一律 403；**V3 不做 RBAC**。
+- **技术栈固定**：Cloud = Python 3.11 + FastAPI + SQLAlchemy（SQLite WAL 默认，`CLOUD_DB_URL` 一行切 MySQL）+ `aiomqtt` / `paho-mqtt`；Web = Vue 3 + TypeScript + Vite + Pinia + Element Plus + Canvas 2D。**不得用 C++ 重写 Cloud**（论证见规格 §7.12），也不得把 Node 运行时带进生产（前端只产出静态文件）。
+- **契约单一来源**：REST 以 [`openapi-v3.yaml`](docs/requirements/openapi-v3.yaml) 为准，WS 事件以同文件 `x-ws-events` 为准；字段全 `snake_case`，消息带 `schema` 版本号（如 `v3.robot.status.1`），加字段必须向后兼容、不得改既有语义。
+- **仓库来自自注册**：不做仓库新增/编辑/删除界面，注册到达即出现；下线后保留展示（`offline`）不删数据。
+- **与 §3 的鉴权边界**：Edge 的本地任务注入 HTTP API 仍无鉴权、仅限局域网；**该端口不得映射到公网**。Cloud 侧所有接口必须鉴权。
+- **V3 不动仿真与机器人本体**：`git diff` 不得触碰 `data/`、`simulation_ws/`、`amr_description`；唯一例外是 `amr_agent` 上报周期参数化（`status_report_period_s=1.0` / `heartbeat_period_s=5.0`），字段、状态机、待补报机制均不变。
+
+## 5. 开发规则
 
 - 不为了统一风格而大规模重构现有代码。
 - 不删除现有功能。
@@ -74,13 +95,13 @@
 - 提交说明应关联需求编号、验收项和必要文档。
 - 每次完成功能或文档后，必须说明“为什么这么实现”，包含设计动机、边界和取舍，便于面试表达和后续维护。
 
-## 5. 当前 TBD 处理
+## 6. 当前 TBD 处理
 
 - V1 的 Edge 任务注入入口已确定为 HTTP API。
 - 任务相关 MQTT Topic、消息结构、QoS 和幂等字段已记录在接口契约和 ADR-0001。
 - `task_state` 状态机已冻结。
 - Edge 恢复后不自动继续，需人工或上层重新创建任务。
-- Cloud Platform 后续形态尚未确定。
+- Cloud Platform 形态已定案（2026-12-08）：公网部署、Edge 单向出站、MQTT 5.0 + HTTPS 两段式接入，见 §4 与 ADR-0004；实现规格见 `docs/architecture/roadmap/v3-cloud-web-implementation-spec.md`。V3 剩余开放项只有 TBD-033（演示证据归档），不影响代码。
 - `amr_agent` CMake 中的 `amr_common` 依赖已补充。
 - V2 已实现：路权仲裁（`TrafficGate` + Edge lease）、BT v4 + Groot2、电量真实化与自动回充 v1、电量日志、`cmd_vel` 归零兜底。
 - V2 数值参数（`L_pull` / `lease_ttl` / 滞回 / 电量速率）采用调试默认值，生产值转 V3 联调实测。

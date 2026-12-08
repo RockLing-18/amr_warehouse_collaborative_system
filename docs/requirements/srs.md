@@ -4,10 +4,10 @@
 
 **项目名称：** AMR 云边协同多机器人协调系统
 **英文名称：** Warehouse AMR Cloud-Edge Collaborative System
-**文档版本：** V0.20
-**当前开发基线：** V1（已交付）→ V2（设计已冻结，待实现）；V0.20 基线日期 2026-11-22
-**文档状态：** Draft（V1 已按代码基线校对；**V2 需求已于 2026-11-20 正式纳入**；**V2 窄道路权 8 项定案已于 2026-11-22 同步为 V0.20**）
-**最后更新：** 2026-11-22
+**文档版本：** V0.21
+**当前开发基线：** V1（已交付）→ V2（已实现）→ V3（设计已冻结，待实现）；V0.21 基线日期 2026-12-08
+**文档状态：** Draft（V1 已按代码基线校对；**V2 需求已于 2026-11-20 正式纳入**；**V2 窄道路权 8 项定案已于 2026-11-22 同步为 V0.20**；**V3 云端与 Web 需求已于 2026-12-08 纳入，见 8.4 与 `interface-contract.md` §9**）
+**最后更新：** 2026-12-08
 **运行环境：** Ubuntu 22.04、ROS2 Humble、Gazebo 11
 
 ---
@@ -1280,12 +1280,28 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 * 考虑任务优先级、机器人可用性和任务执行结果。
 * 根据实际需求逐步引入更复杂的调度策略。
 
-### 8.4 管理界面与数据平台
+### 8.4 管理界面与数据平台（**V3 已正式立项**）
 
-* Web 管理界面。
-* 仓库、机器人、地图及任务可视化。
-* 历史任务查询及统计分析。
-* 根据业务规模引入 MySQL、Redis 等数据组件。
+> 2026-12-08 项目所有者确认 V3 需求与系统框架，本主题由「规划」转为**设计已冻结、待实现**；同日确认 **V3 只做「公网 Cloud Platform + Web 看板」**，货箱物理挂载整体移交 V4。需求与实现规格见 [`v3-cloud-web-implementation-spec.md`](../architecture/roadmap/v3-cloud-web-implementation-spec.md)，版本边界见 [`v3-cloud-web.md`](../architecture/roadmap/v3-cloud-web.md)，链路方向决策见 [ADR-0004](../architecture/adr/0004-cloud-public-deployment-and-edge-outbound.md)，跨公网接口格式见 `interface-contract.md` §9。
+
+**V3 范围内（Must）**
+
+* Cloud Platform（Python + FastAPI）与 Web 单页应用（Vue 3）：仓库选择、RViz 式俯视图（按真实地图比例、米制坐标、图层可开关）、AMR 状态与电量、任务创建 / 进度 / 取消。
+* **Edge 自注册与仓库发现**：HTTPS `enroll` 换 MQTT 凭据 + MQTT retained `presence` 宣告上线；不使用配置文件清单，不做仓库 CRUD 界面。
+* **链路只有 Edge 单向出站**：Cloud 部署在公网、Edge 在客户内网；**Cloud 不反连 Edge**（不做 HTTP 轮询、不做 HTTP 代理取消、不主动下载地图包）。客户侧只需放行 443 / 8883 出站。
+* 位姿 **1 Hz 上报 + 1 Hz 聚合推送**（MQTT 5.0）；`amr_agent` 拆 `status_report_period_s=1.0` / `heartbeat_period_s=5.0`，判活阈值与消息字段不变（N1 已确认）。
+* 任务 `CREATE` / `CANCEL` 均走 MQTT `op`；地图包双向同步（由 Edge 判方向，`sha256` 判等，两侧都改则 Edge 赢），Web 上传后 Edge 自动接收、靠版本回滚兜底。
+* **单管理员登录**：口令哈希存环境变量、不建用户表，会话 cookie + CSRF 校验；只读分享链接绑定单仓库（不做多用户 / RBAC）。
+* 存储默认 SQLite（WAL）；MySQL 仅作可选 profile，`CLOUD_DB_URL` 一行切换。
+
+**V3 明确不做（仍属更后版本）**
+
+* **货箱模型、`attach/detach`、载重影响底盘动力学、货物在仿真中的物理可见性** —— 整体移交 **V4 第一阶段**（原 V3 的「物理台阶」）。V3 对 `data/`、`simulation_ws/`、`amr_description` 与地图包格式零改动，货物状态仍只由 `goods_status` 四量表达（D-026 / D-045 继续有效）。
+* 完整 WMS、历史报表与统计分析平台、多用户 / 角色 / 审批流、生产级高可用与集群。
+* Cloud 反连 Edge（端口映射 / VPN 穿透 / 服务发现）、客户端直连 MQTT、mTLS 与租户体系。
+* 高级任务调度（自动选机、任务优先级、排队策略），见 8.3。
+
+> **关于 MySQL / Redis**：不再作为「业务规模上来后的必然选择」列入范围。V3 容量测算（10 仓库 × 100 任务/天 ≈ 300 万行/年、库 < 1 GB）表明 SQLite 足够；真正会压垮存储的是「1 Hz 位姿历史落库」（10 仓 × 10 台 ≈ 31.5 亿行/年），正确做法是**不落库**（只保最新快照 + 内存环形缓冲），而不是换数据库。详见 V3 实现规格 §7.11。
 
 上述规划可随项目实际进展调整。进入开发前，应先明确需求、验收条件和对现有架构的影响。
 
@@ -1300,7 +1316,7 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 | TBD-001 | Edge 任务注入接口细节     | 已决策使用 HTTP API、无鉴权、局域网可调用；仍需确认具体错误码枚举和字段校验规则。 |
 | TBD-002 | 不可用 AMR 处理          | 已决策：部分 AMR 不可用时任务继续；全部 AMR 异常时 Edge 上报任务级 `INTERRUPTED`。仍需确认异常判定阈值。 |
 | TBD-003 | 地图切换策略             | 下载新地图后，何时允许切换，如何保证运行中的任务不受影响？                          |
-| TBD-004 | 任务取消的安全策略          | 取消导航时如何处理机器人当前运动，以及如何确认机器人已经达到可接受的停止状态？                |
+| TBD-004 | 任务取消的安全策略          | **已关闭（2026-12-08）**：任意状态可取消，复用 V1 取消路径（`cancelNavigation()` + `cmd_vel` 归零 + 上报 `CARRY_ABORTED`）；Web 侧在 `GRASPING` / `PLACING` / `CARRYING` 时弹二次确认；`COMPLETED` / 已取消返回 409。见 V3 实现规格 §7.13.1 D4 |
 | TBD-005 | AMR 身份模型           | `robot_id` 与 `instance_id` 的职责，以及真实机器人和仿真实例之间的对应关系是什么？ |
 | TBD-006 | MQTT 安全            | V1 使用何种最小可行的身份认证与访问控制策略？                               |
 | TBD-007 | 货物点位映射表           | 每个 `goods_id` 的装货区、卸载区、存储区坐标或站点如何维护和加载？                             |
@@ -1313,7 +1329,7 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 | TBD-014 | AMR 任务状态机细节       | 状态机已冻结；心跳 5 秒，超时 5 分钟。 |
 | TBD-015 | 地图包内部结构            | V1 地图包是否固定包含 `map.yaml`、`map.pgm`、`zones.yaml`、`stations.yaml`，是否允许其他布局？ |
 | TBD-016 | 地图下载地址              | AMR 从注册响应获得的是相对路径还是完整 URL，Edge 如何生成可访问的下载地址？                |
-| TBD-017 | Cloud Platform 后续形态  | 已决策 V1 不实现 Cloud Platform；后续版本采用 CLI、HTTP 脚本还是 FastAPI 服务交付，任务创建参数如何输入？ |
+| TBD-017 | Cloud Platform 后续形态  | **已关闭（2026-12-08）**：V1 不实现 Cloud Platform；V3 定为 **FastAPI 服务 + Vue 3 单页应用**，任务参数由 Web 表单录入并经 Cloud 校验后以 MQTT 发布。详见 8.4、V3 实现规格与 ADR-0004。 |
 | TBD-018 | 仿真启动与身份分配          | 多 AMR 的 `robot_id`、`instance_id`、Gazebo 模型名和 ROS2 命名空间由谁分配并保持一致？ |
 | TBD-019 | Edge 故障恢复细节         | 已决策：安全停止、本地待补报、Edge 恢复合并；恢复后不自动继续，需人工或上层重新创建任务。 |
 
@@ -1329,7 +1345,7 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 
 ### 10.1 当前版本基线
 
-V1 已交付；当前进入 **V2 开发前设计冻结阶段**。
+V1 已交付、V2 已实现；当前处于 **V3 开发前设计冻结阶段**（V3 需求与系统框架已于 2026-12-08 确认）。
 
 只有明确标记为 V1 的 Must 需求才是 V1 必须完成的核心交付项；V1 完成定义见 10.3。
 
@@ -1337,7 +1353,9 @@ V1 已交付；当前进入 **V2 开发前设计冻结阶段**。
 
 **V0.20 基线（2026-11-22）**：按项目所有者 8 项拍板同步 V2 窄道路权口径 —— 4 点通行控制区、中心点进出边沿判据、无 `plan` 订阅、独立 `traffic_gates.yaml` 与 `traffic_gates_editor`、`MapInfo.traffic_gates_yaml` 下发、「改道即释放」语义由出区 + TTL 承接；D-060 / D-061 / D-063、FR-021 / FR-023 / FR-024、6.7 五场景、AC-019 ~ AC-025 及矩阵同步改写，新增 AC-026 / AC-027。权威口径见 `.workbuddy/artifacts/traffic-gate-8-decisions-frozen.md`，逐项变更见 10.4。
 
-V2 规划项不应自动转化为 V1 的开发任务；V2 未冻结的 TBD 不得假定实现方式。
+**V0.21 基线（2026-12-08）**：纳入 V3 云端与 Web 需求（8.4 节），关闭 TBD-017。V3 的核心约束是「**Cloud 在公网、Edge 在客户内网，链路只有 Edge 单向出站**」，Cloud 不得反连 Edge；仓库发现采用 Edge 自注册；协议分工为 HTTPS 管引导面与文件面、MQTT 5.0 管控制面与遥测面。需求与规格见 `docs/architecture/roadmap/v3-cloud-web-implementation-spec.md`，跨公网接口见 `interface-contract.md` §9，决策见 ADR-0004。V3 的 TBD-026 / 027 / 029 已在 `version-roadmap.md` 关闭，TBD-028 仍开放。
+
+V2 规划项不应自动转化为 V1 的开发任务；V2 / V3 未冻结的 TBD 不得假定实现方式。
 
 ### 10.2 需求变更原则
 
@@ -1391,3 +1409,4 @@ V2 规划项不应自动转化为 V1 的开发任务；V2 未冻结的 TBD 不�
 | V0.18 | 2026-10-22 | 增加 IDLE 充电区域/点位类型与工具选择录入；Edge 解析地图包分配 IDLE 点；注册响应返回 `initial_pose`。 |
 | V0.19 | 2026-11-20 | **项目所有者授权纳入 V2 需求**：新增 1.6 节 V2 决策 D-057~D-066、4.10/4.11 节 FR-021~FR-026、6.7 节路权功能流程、7 章 AC-019~AC-025 与追溯/状态矩阵；3.4.2/3.4.4 节登记 V2 已定名 MQTT / ROS2 接口；8.1/8.2 由「规划」改为「V2 已立项」；明确 V2 路权逻辑并入 `amr_behavior_manager`、不设独立模块，全仓清理已废弃的独立交通模块命名；10.1 节版本基线更新。**未改动任何 V1 需求语义。** |
 | V0.20 | 2026-11-22 | **同步项目所有者 V2 窄道路权 8 项拍板定案**（权威记录 `.workbuddy/artifacts/traffic-gate-8-decisions-frozen.md`）：① 几何改为独立 `traffic_gates.yaml` 的 4 点凸 `polygon` 通行控制区（端边外移 `min_release_clearance`、侧边拉长 `L_pull`，点序 `P1→P2`/`P2→P3`/`P3→P4`）+ `wait_poses{l1,l2}`，无 `side`/`forward`/`trigger`/`release`；② 主判据改为 AMR 中心点 `point_in_poly(center, polygon)` 进 / 出区边沿（滞回双阈值、feedback `current_pose`，1 Hz `robot_pose` 禁用），`crossed()` 降为侧边异常辅助；③ 进入侧由 `s=dot(enter_pose-centroid, long_axis)` 定侧、`entry_side` 本次穿越周期锁存、组内 `argmin dist` 就近；④ 每侧可多个等待点，不新建 station / 不复用 `WAIT` / 不需要 `TRAFFIC_WAIT`；⑤ S1（`REQUESTING` 收 `GRANTED` 零动作）/ S2（仅 `WAITING` 获批立即重发 D）区分，cancel 后等 result 回调；⑥ 全部省掉 `plan` 订阅、`onPlan()` / `onPlanChanged()` / `pathIntersects*` / `D_trigger`（转译为 `L_pull`）/ 改道去抖；⑦ 兜底全保留（10 s 重试、Edge FIFO + `PENDING` + `tryGrant()`、`lease_ttl`/`EXPIRED`、`epoch`、显式 `CANCEL`、四触发取最早、AC-019~025），「改道即释放」保留语义、移除独立机制，改由出区 + TTL 承接；⑧ 新增 `traffic_gates_editor` 两阶段（4 点 zone + N 等待点）、`MapInfo.msg` 加 `traffic_gates_yaml` 与打包下发 8 处链路、`validator.py` 新增 7 条内容校验。改写 D-060 / D-061 / D-063、FR-021 / FR-023 / FR-024、6.7 五场景、7 章 AC-021 / AC-022，顺延新增 AC-026 / AC-027（`Planned`）并同步 7.1 / 7.2 矩阵、8.1 / 9 章编号边界 / 10.1；3.4.4 补 `traffic_gates_yaml` 字段说明。**TBD / INV / FR / D 既有编号集合不变，TBD-021/038/039 继续保留；未改动任何 V1 需求语义。** |
+| V0.21 | 2026-12-08 | **项目所有者确认 V3 需求与系统框架，纳入 V3 云端与 Web 需求**：① 8.4 节由「规划」改为「V3 已立项」，明确 V3 范围（Cloud + Web、Edge 自注册、单向出站链路、1 Hz 位姿推送、任务 op、地图双向同步、SQLite 默认）与明确不做项；② 关闭 TBD-017（Cloud 形态定为 FastAPI + Vue 3）；③ 记录核心架构约束「Cloud 部署在公网、Edge 在客户内网，Cloud 不反连 Edge」（ADR-0004）；④ 同步 `interface-contract.md` 新增 §9（V3 Cloud↔Edge 公网链路的 topic / HTTPS 接口 / 消息结构 / QoS 与过期 / 幂等语义 / broker 安全要求）。**未改动任何 V1 / V2 需求语义；未新增 FR 编号，V3 需求编号在分册内独立维护。** |

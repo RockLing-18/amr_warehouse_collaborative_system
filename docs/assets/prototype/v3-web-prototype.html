@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AMR 仓储协同系统 V3 · Web 看板原型</title>
+<style>
+:root{
+  --bg:#f4f6f9; --surface:#ffffff; --surface-2:#fafbfd; --border:#e3e8ef;
+  --text:#1f2733; --muted:#6b7688; --faint:#9aa5b4;
+  --primary:#2f6fed; --primary-soft:#eaf1ff;
+  --ok:#16a34a; --ok-soft:#e9f7ee; --warn:#d97706; --warn-soft:#fff4e2;
+  --err:#dc2626; --err-soft:#fdeaea; --idle:#8a94a6;
+  --teal:#0f9b8e; --amber:#e08c17;
+  --shadow:0 1px 2px rgba(20,35,60,.05),0 8px 24px rgba(20,35,60,.05);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--text);font:13px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+.hd{height:56px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:16px;padding:0 20px;position:sticky;top:0;z-index:20}
+.brand{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600;white-space:nowrap}
+.logo{width:26px;height:26px;border-radius:7px;background:var(--primary);position:relative;flex:none}
+.logo:before,.logo:after{content:"";position:absolute;background:#fff;border-radius:1px}
+.logo:before{width:12px;height:2px;left:7px;top:12px}
+.logo:after{width:2px;height:12px;left:12px;top:7px}
+.tag{font-size:11px;font-weight:400;color:var(--primary);background:var(--primary-soft);padding:2px 7px;border-radius:5px}
+.hd .sep{width:1px;height:22px;background:var(--border)}
+.wh-pick{display:flex;align-items:center;gap:8px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:5px 10px}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--idle)}
+.dot.on{background:var(--ok);box-shadow:0 0 0 3px var(--ok-soft)}
+.dot.off{background:var(--err)}
+.health{display:flex;gap:8px;margin-left:auto;align-items:center;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:4px 9px;white-space:nowrap}
+.chip b{font-weight:500;color:var(--text)}
+.who{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);padding-left:10px;border-left:1px solid var(--border)}
+.avatar{width:24px;height:24px;border-radius:50%;background:#dbe5f7;color:#2f6fed;display:grid;place-items:center;font-size:11px;font-weight:600}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;padding:14px;max-width:1640px;margin:0 auto;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+.card-hd{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--border);min-height:48px}
+.card-hd h2{margin:0;font-size:13px;font-weight:600;white-space:nowrap}
+.sub{font-size:11px;color:var(--faint);white-space:nowrap}
+.spacer{flex:1}
+.layers{display:flex;gap:5px;flex-wrap:wrap}
+.lbtn{font-size:11px;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:6px;padding:4px 9px}
+.lbtn.on{color:var(--primary);border-color:#bcd0fb;background:var(--primary-soft)}
+.iconbtn{width:28px;height:28px;line-height:1;border-radius:7px;border:1px solid var(--border);background:var(--surface-2);color:var(--text);font-size:15px}
+.mapwrap{position:relative;background:#fff}
+#map{display:block;width:100%;height:520px;cursor:crosshair}
+.map-badge{position:absolute;left:12px;top:12px;background:rgba(255,255,255,.94);border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:11px;color:var(--muted);box-shadow:var(--shadow);pointer-events:none}
+.map-badge b{color:var(--text);font-weight:600}
+.map-hint{position:absolute;right:12px;bottom:12px;background:rgba(255,255,255,.94);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:11px;color:var(--muted);pointer-events:none}
+.coord{position:absolute;left:12px;bottom:12px;background:rgba(255,255,255,.94);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font:11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;color:var(--muted);pointer-events:none}
+#tip{position:absolute;display:none;pointer-events:none;background:#1f2733;color:#fff;font-size:11px;padding:6px 9px;border-radius:6px;white-space:nowrap;transform:translate(-50%,-140%);z-index:5}
+.offline{margin:0;padding:9px 14px;background:var(--err-soft);color:#a32525;font-size:12px;border-bottom:1px solid #f7cccc;display:none}
+.offline.show{display:block}
+.side{display:flex;flex-direction:column;gap:14px}
+.rlist{padding:6px}
+.ritem{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent}
+.ritem:hover{background:var(--surface-2)}
+.ritem.sel{background:var(--primary-soft);border-color:#c8daff}
+.rdot{width:8px;height:8px;border-radius:50%;flex:none}
+.rname{font-weight:600;font-size:12px}
+.rstate{font-size:11px;color:var(--muted)}
+.batt{margin-left:auto;width:52px;text-align:right;font-size:11px;color:var(--muted)}
+.bar{height:4px;background:#edf0f5;border-radius:3px;overflow:hidden;margin-top:3px}
+.bar>i{display:block;height:100%;background:var(--ok);border-radius:3px}
+.bar>i.low{background:var(--err)}
+.bar>i.mid{background:var(--warn)}
+.detail{padding:14px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:12px;border-bottom:1px dashed var(--border)}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--muted)}
+.kv b{font-weight:600}
+.ring{width:74px;height:74px;border-radius:50%;display:grid;place-items:center;margin:4px auto 10px;position:relative;background:conic-gradient(var(--ok) 0 82%,#e9edf3 82% 100%)}
+.ring:before{content:"";position:absolute;inset:8px;background:var(--surface);border-radius:50%}
+.ring b{position:relative;font-size:17px;font-weight:600}
+.goods{margin-top:10px}
+.grow{display:grid;grid-template-columns:1fr auto;gap:4px;font-size:11px;color:var(--muted);margin-bottom:5px}
+.gstack{display:flex;height:9px;border-radius:5px;overflow:hidden;background:#edf0f5;margin:6px 0 10px}
+.gstack i{display:block;height:100%}
+.legend{display:flex;gap:10px;font-size:10px;color:var(--muted);flex-wrap:wrap}
+.legend em{font-style:normal;display:inline-flex;align-items:center;gap:4px}
+.legend s{width:8px;height:8px;border-radius:2px;text-decoration:none}
+.tasks{margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{text-align:left;font-weight:500;color:var(--muted);background:var(--surface-2);padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid #f0f2f6;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tr:hover td{background:#fbfcfe}
+.pill{display:inline-block;font-size:10px;padding:2px 8px;border-radius:20px;white-space:nowrap}
+.p-run{background:var(--primary-soft);color:#2058c9}
+.p-done{background:var(--ok-soft);color:#15803d}
+.p-pend{background:#f0f2f6;color:var(--muted)}
+.p-err{background:var(--err-soft);color:#b91c1c}
+.p-warn{background:var(--warn-soft);color:#a35b06}
+.prog{display:flex;align-items:center;gap:8px;min-width:120px}
+.prog .bar{flex:1;margin:0}
+.prog span{font-size:11px;color:var(--muted);width:30px;text-align:right}
+.btn{border:1px solid var(--border);background:var(--surface);color:var(--text);border-radius:7px;padding:6px 12px;font-size:12px}
+.btn.primary{background:var(--primary);border-color:var(--primary);color:#fff}
+.btn.danger{color:var(--err);border-color:#f2c9c9}
+.btn.sm{padding:4px 9px;font-size:11px}
+.btn:hover:not(:disabled){filter:brightness(.97)}
+.tnote{padding:9px 14px;border-top:1px solid var(--border);font-size:11px;color:var(--muted);line-height:1.5}
+.tnote code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:var(--surface-2);padding:1px 4px;border-radius:4px}
+.modal-bg{position:fixed;inset:0;background:rgba(18,28,45,.42);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.modal-bg.show{display:flex}
+.modal{background:var(--surface);border-radius:14px;box-shadow:0 24px 70px rgba(10,20,40,.24);width:min(560px,100%);max-height:88vh;overflow:auto}
+.modal.wide{width:min(720px,100%)}
+.modal-hd{display:flex;align-items:center;padding:15px 18px;border-bottom:1px solid var(--border)}
+.modal-hd h3{margin:0;font-size:14px;font-weight:600}
+.modal-bd{padding:18px}
+.modal-ft{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid var(--border)}
+.field{margin-bottom:14px}
+.field>label{display:block;font-size:12px;font-weight:600;margin-bottom:6px}
+.field .hint{font-size:11px;color:var(--faint);margin-top:5px}
+input[type=text],input[type=number],select{width:100%;border:1px solid var(--border);border-radius:7px;padding:7px 9px;background:var(--surface);color:var(--text);font:inherit;outline:none}
+input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-soft)}
+.radio{display:flex;gap:8px}
+.radio label{flex:1;border:1px solid var(--border);border-radius:8px;padding:9px 11px;cursor:pointer;font-size:12px}
+.radio label.on{border-color:var(--primary);background:var(--primary-soft);color:#2058c9}
+.radio input{display:none}
+.gline{display:grid;grid-template-columns:1fr 110px 28px;gap:8px;margin-bottom:7px;align-items:center}
+.checks{display:flex;flex-wrap:wrap;gap:7px}
+.checks label{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:7px;padding:6px 9px;font-size:12px;cursor:pointer}
+.checks label.on{border-color:var(--primary);background:var(--primary-soft)}
+.checks input{accent-color:var(--primary)}
+.err{color:var(--err);font-size:11px;margin-top:8px;display:none}
+.whcards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.whcard{border:1px solid var(--border);border-radius:11px;padding:14px;cursor:pointer}
+.whcard:hover{border-color:var(--primary)}
+.whcard.cur{border-color:var(--primary);background:var(--primary-soft)}
+.whcard.off{opacity:.6;cursor:not-allowed}
+.whcard h4{margin:0 0 4px;font-size:13px}
+.whcard p{margin:0;font-size:11px;color:var(--muted);line-height:1.7}
+.whcard .st{font-size:11px;margin-top:8px;display:inline-block}
+.note{padding:9px 14px;background:#fffbeb;border-bottom:1px solid #f4e2b8;color:#8a6412;font-size:11px}
+.foot{padding:10px 14px;text-align:center;color:var(--faint);font-size:11px}
+@media(max-width:1080px){.wrap{grid-template-columns:1fr}.health{display:none}#map{height:430px}}
+</style>
+</head>
+<body>
+
+<div class="hd">
+  <div class="brand"><span class="logo"></span>AMR 仓储协同系统 <span class="tag">V3 原型</span></div>
+  <div class="sep"></div>
+  <button class="wh-pick" id="whBtn"><span class="dot on" id="whDot"></span><b id="whName">一号仓（演示）</b><span class="sub">切换 ›</span></button>
+  <div class="health">
+    <span class="chip">broker <b>EMQX 5.8.6 · 已连接</b></span>
+    <span class="chip">心跳 <b id="hbAge">1 s 前</b></span>
+    <span class="chip">位姿 <b id="poseAge">0.4 s 前</b></span>
+    <span class="chip">推送 <b>1 Hz</b></span>
+  </div>
+  <div class="who"><span class="avatar">A</span>管理员</div>
+</div>
+
+<div class="wrap">
+  <div style="min-width:0">
+    <div class="card">
+      <div class="card-hd">
+        <h2>仓库俯视图</h2>
+        <span class="sub" id="mapMeta">warehouse_01 · 地图 v3.0 · 10.75 m × 9.75 m</span>
+        <div class="spacer"></div>
+        <div class="layers">
+          <button class="lbtn on" data-layer="zones">货物区域</button>
+          <button class="lbtn on" data-layer="stations">站点</button>
+          <button class="lbtn on" data-layer="labels">标签</button>
+          <button class="lbtn on" data-layer="trails">轨迹</button>
+        </div>
+        <button class="iconbtn" id="zoomIn" title="放大">+</button>
+        <button class="iconbtn" id="zoomOut" title="缩小">−</button>
+        <button class="iconbtn" id="zoomReset" title="复位">⌂</button>
+      </div>
+      <div class="offline" id="offlineBar">该仓库已离线，数据为最后快照；建任务与取消已禁用。</div>
+      <div class="mapwrap">
+        <canvas id="map"></canvas>
+        <div class="map-badge"><b id="badgeWh">warehouse_01</b> · PGM 215 × 195 · resolution 0.05 m/px · 1 m = <span id="pxPerM">—</span> px</div>
+        <div class="coord" id="coord">x: — m　y: — m</div>
+        <div class="map-hint">滚轮缩放 · 拖动平移 · 点击 AMR 查看详情</div>
+        <div id="tip"></div>
+      </div>
+    </div>
+
+    <div class="card tasks">
+      <div class="card-hd"><h2>任务</h2><span class="sub" id="taskCount">4 条</span><div class="spacer"></div><button class="btn primary" id="newTaskBtn">+ 新建任务</button></div>
+      <table>
+        <thead><tr><th>任务 ID</th><th>类型</th><th>参与 AMR</th><th>货物</th><th>进度</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="taskBody"></tbody>
+      </table>
+      <div class="tnote">任务由 Web 建单 → Cloud 发 MQTT → Edge 执行；物品数量无限，<code>robot_ids</code> 不可为空，不自动选机</div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="card">
+      <div class="card-hd"><h2>机器人</h2><span class="sub" id="robotCount">6 台</span><div class="spacer"></div><span class="sub">1 Hz 刷新</span></div>
+      <div class="rlist" id="robotList"></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><h2>AMR 详情</h2><div class="spacer"></div><button class="btn sm" id="trailBtn">显示轨迹</button></div>
+      <div class="detail" id="detail"></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><h2>健康条</h2></div>
+      <div class="detail" id="healthDetail"></div>
+    </div>
+  </div>
+</div>
+<div class="foot">原型：静态模拟数据（1 Hz 位姿 + 插值帧），不连接真实 Cloud / broker；仅用于确认信息架构与交互。</div>
+
+<div class="modal-bg" id="whModal">
+  <div class="modal wide">
+    <div class="modal-hd"><h3>选择仓库</h3><div class="spacer"></div><button class="iconbtn" data-close>×</button></div>
+    <div class="modal-bd"><div class="note">仓库由 Edge 自注册产生，无需人工录入。所有操作必须先选定仓库。</div><div class="whcards" id="whCards" style="margin-top:14px"></div></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="taskModal">
+  <div class="modal">
+    <div class="modal-hd"><h3>新建任务</h3><div class="spacer"></div><button class="iconbtn" data-close>×</button></div>
+    <div class="modal-bd">
+      <div class="field"><label>任务类型</label><div class="radio" id="typeRadio">
+        <label class="on"><input type="radio" name="ttype" value="LOAD" checked>装货 LOAD</label>
+        <label><input type="radio" name="ttype" value="UNLOAD">卸货 UNLOAD</label>
+      </div><div class="hint">目的地由 goods_id + task_type 推导，不下发坐标</div></div>
+      <div class="field"><label>货物（可多行，数量不做库存校验）</label><div id="goodsLines"></div><button class="btn sm" id="addGoods">+ 添加一行货物</button></div>
+      <div class="field"><label>参与 AMR（必选，不支持自动选机）</label><div class="checks" id="robotChecks"></div></div>
+      <div class="field"><label>卸货区优先级（可选）</label><select id="zonePrio"><option value="">不指定</option><option value="A">A 区优先</option><option value="B">B 区优先</option></select></div>
+      <div class="err" id="taskErr"></div>
+    </div>
+    <div class="modal-ft"><button class="btn" data-close>取消</button><button class="btn primary" id="submitTask">下发任务</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="confirmModal">
+  <div class="modal" style="width:min(420px,100%)">
+    <div class="modal-hd"><h3>确认取消任务</h3></div>
+    <div class="modal-bd" id="confirmText"></div>
+    <div class="modal-ft"><button class="btn" data-close>返回</button><button class="btn danger" id="confirmYes">仍要取消</button></div>
+  </div>
+</div>
+
+<script>
+const MAP_B64="iVBORw0KGgoAAAANSUhEUgAAA1wAAAMMCAIAAADICTFkAAAVQElEQVR42u3bMY7qzBKAUVZGyALYf2jJiXMQEQEScgDCuF3tcveRTvje/CNPddWX3NP5cgUgyDBOq0X//JL/bma3++Mtw8/p4VuV/Mz5/5463+3bzzxZ2QCiUBSKQlEoCkUhgCgUhaJQFIpCUQggCkWhKBSFolAUAohCUSgKRaEoFIUAolAUikJRKApFIYAoFIWiUBSKQlEIIApFoSgUhaLwRxT6kwCW7EtEeP0bYTV/n5LfDTjuPhSFgCgUhaIQ7ENRCIhCUSgKwT4UhYAoFIWiEOxDUQiIwth/tCEKAVEIIApFISAKAUShKAREIYAoFIWAKAQQhaIQEIUAolAUAqIQQBSKQkAUAohCUQiIQgBRKAoBUQggCkUhIAoBRKEoBEQhgCgUhYAoBBCFohAQhQCiUBQCohBAFIpCQBQCiEJRCIhCAFFYOwqX/H+jmS4QhQCiUBS6FyAKAUShKHQvQBQCiEJR6F6AKAQQhfWiMDPTBaIQQBSKQvcCRCGAKBSF7gWIQgBRKArdCxCFAK1FIaIQRKFHDohCRCGIQo8cEIWIQhCFHjkgChGFIAo9ckAUIgpBFHrkgChEFIIo9MgBUYgoBPtQFAKiEFEI9qEoBESh8ALsQ1EIiEJRCNiHohAQhaIQsA9FISAKRSFgH4pCwBIUhYB9KAoBS1AUAvahKAQsQVEI2IeiELAERSFgH4pCgCPFqC8JiEIAUWgnA6IQQBTayYAoBBCFdjIgCgFEoZ0MiEIAUWgnA6IQQBTayYAoBBCFdjIgCgFEoZ0MiEIAUWgnA6IQQBTayYAoBBCFdjIgCgFEoZ0MiEIAUWgnA6IQQBTayYAoBBCFdjIgCgFEoZ0MiEIAUWgnA6IQQBTayYAoBBCFdjIgCgFEoZ0MiEIAUWgnA6IQQBTayYAoBBCFdjIgCgFEoZ0MiEIAUSgKAVEIIApFISAKAUShKAREIYAoFIWAKAQQhaIQEIUAolAUAqIQQBSKQkAUAohCUQiIQgBRKAoBUQggCkUhIAoBRKEoBEQhgCgUhYAoBBCFohAQhQCiUBQCohBAFIpCQBQCiEJRCIhCAFEoCgFRCCAKRSEgCgFEoSgERCGAKBSFgCgEEIWiEBCFAKJQFAKiEEAUikJAFAJYvqIQEIUAlq8oBEQhgOUrCgFRCGD5ikJAFAJYvqIQEIUAlq8oBEQhgOUrCgFRCGD5ikJAFAJYvqIQEIUAlq8oBEQhgOUrCgFRCGD5ikJAFAJYvqIQEIUAlq8oBEQhgOUrCgFRCGD5ikJAFAJYvqIQEIUAlq8oBEQhgOUrCgFRCGD5ikJAFAJYvqIQEIUAlq8oBEQhgOUrCgFRCGD5ikJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFAIgCgFRCIAoBEQhAKIQEIUAiEJAFPpqAKIQEIW+GoAoBEShTwYgCgFRaAEBiEJAFFpAAKIQEIUWEIAoBEShBQQgCgFRaAEBiEJAFFpAAKIQEIUWEIAoBEShBQQgCgFRaAEBiEJAFFpAAKIQEIUWEIAoBEShBQQgCgFRaAEBiEJAFFpAAKIQEIUWEIAoBEShBQQgCgFRaAEBiEJAFFpAAKIQEIUWEIAoBEShBQQgCgFRaAEBiEJAFFpAAKIQEIUWEIAoBEShBQQgCgF7SRQCiELAXhKFRzsMQJ9sUUAUikIAOxkQhaIQwE4GRKEoBLCTAVEo/gDsZEAUikIAOxkQhaIQwE4GRKEoBLCTAVEoCgHsZEAUikIAOxkQhaIQwE4GRKEoBLCTAVEoCgHsZEAUikIAOxkQhaIQwE4GRKEoBLCTAVEoCgHsZEAUikIAOxkQhaIQwE4GRKEoBLCTAVEoCgHsZEAUikIAOxkQhaIQwE4GRKEoBLCTAVEoCls6SNmOn6MLAKJQFIpCUQgAolAUikJRCACiUBSKQlEIAKIQgy46AUAUYtBFIQCIQgy6KAQAUYhBF4UAIAox6J8M47Q5UQiAKARRKAoBEIUgCkUhAKIQRKEoBEAUgigUhQCIQhCFohAAUQiiUBQCIApBFIpCAEQhiEJRCIAoBFEoCgEQhSAKRSEAohBEoSgEQBSCKBSFAIhCEIWiEABRCKJQFAIgCkEUikIARCGIQlEIgCgEUSgKARCFIApFIQCiEEShKARAFIIoFIUAiEIQhaIQAFEIolAUAiAKQRSKQgBEIYhCUQiAKARRKAoBEIUgCkUhAKIQRKEoBEAUQjtRuBd/HQBEIYhCbwoAUQii0JsCQBSCKPSmABCFIAq9KQBEIYhCbwoAUQii0JsCQBSCKPSmABCFIAq9KQBEIYhCbwoAUQii0JsCQBSCKPSmABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEAEAUAgAgCgEAEIUAAIhCAABEIQAAohAAAFEIAIAoBABAFAIAIAoBABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEAEAUAgAgCgEAEIUAAIhCAABEIQAAohAAAFEIAIAoBABAFAIAIAoBABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEAEAUAgAgCgEAEIW+GgCAKPTVAABEoU8GACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIACAKRSEAgCgUhQAAolAUAgCIQlEIAIAoBABAFAIAIAoBABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEAEAUAgAgCgEAEIUAAIhCAABEIQAAohAAAFEIAIAoBABAFAIAIAoBABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEAEAUAgAgCgEAEIUAAIhCAABEIQAAohAAAFEIAIAoBABAFAIAIAoBABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEAEAUAgAgCgEAEIUAAIhCAABEIQAAohAAAFEIAIAoBABAFAIAIAoBABCFAACIQgAARCEAAKIQAABRCACAKAQAQBQCACAKAQAQhQAAiEIAAEQhAACiEAAAUQgAgCgEACBPFAK0xBkg4ojiLYtCAIcERxRvWRQCOCQ4onjLohDAIcERxVsWhQAOCcIO71oUAjgeiEK8a1EI4HggCvGuRSGA44EoxLsWhQCOB6IQ71oUAjgeiEK8a1EI4HggCvGuRSGA44EoxLsWhbRkGKfVfD0cD0Qh3rUoRBSKQhwPRCHetShEFIpCHA9EId61KEQUikIcD0Qh3rUoRBSKQhwPRCHetShEFIpCHA9EId61KEQUikIcD0Qh3rUoRBSKQhwPRCHetShEFIpCHA9EId61KEQUikIcD0Qh3rUoRBSKQhwPRCHetShEFIpCHA9EId51n1Hok7W37EpCsCQQ/XXIcMh9SSSUEEQUWnaiEIfcHCIKRSGi0LIThTjk5hBRKAoRhZadKMQhN4eIQlGIKLTsRCEOuTkkKgp9VUQholAUIgoRheYKUYgoFIWIQkShuUIUIgpFIaIQUWiuEIWIQlGIKEQUmitEIaJQFCIKEYXmClGIKBSFiEJEoblCFCIKRSGiEFForhCFiEJRiChEFJorRCGiUBQiChGF5gpRiCgUhYhCRKG5QhQiCkUhohBRaK4QhYhCUYgoxCyZK0QholAUIgoxS+YKUYgoFIWIQsySuUIUIgpFIaIQs2SuEIWIQlGIKMQsmStEIaJQFCIKMUvmClGIKBSFiELMkrlCFCIKRSGiELNkrhCF9LrsLE1EIWbJXCEKDbplZ2kiCjFL5gpRaNAtO0sTUYhZMleIQoNu2VmaiELMkrlCFBp0y87SRBRilswVotCgW3aWJqIQs2SuEIUG3bKzNBGFmCVzhSg06JadpYkoxCyZK0ShQbfsLE1EIWbJXCEKDbplZ2kiCjFL5gpRaNAtO0sTUYhZMleIQoNu2VmaiELMkrlCFBp0y87SRBRilswVotCgW3aiEFGIWTJXiEKDbtmJQkQhZslcIQoNumUnChGFmCVzhSg06IAoxCyZK0ShQQdEIWbJXCEKDTogCjFL5gpRaNABUYhZMleIQoMOiELMkrlCFBp0QBRilswVotCgA6IQs2SuEIUGHRCFmCVzhSg06IAoxCyZK7wFUQiIQsySucJbEIWAKMQsmSu8BVEIiELMkrnCWxCFgCjELJkrvAVRCIhCzJK5wlsQhYAoxCyZK7wFUQiIQsySucJbEIWAKMQsmSu8BVEIiELMkrnCWxCFgCjELJkrvAVRCIhCzJK5wlsQhYAoxCyZK7wFUQiIQsySucJbEIWAKMQsmSu8BVEIiELMkrnCWxCFgCjELJkrvAVRCIhCzJK5wlsQhYAoxCyZK7wFUQiIQsySKMRbEIWAKMQsiUK8BVEIiELMkijEWxCFgCjELIlCvAVRCIhCzJIoxFsQhYAoxCyJQhCFgCjELIlCEIWAKMQsiUIQhYAoxCyJQhCFgCj0Mc2SKARRCIhCH9MsiUIQhYBD7ksiCkEUAg65nYYoBFEIOOR2GqIQRCHgkNtpiEIQhYBDbqchCkEUAg65nYYoBFEIOOR2GqIQRCHgkNtpiEIQhYBDbqchCkEUAg65nYYoBFEIOOR2GqIQRCHgkNtpiEIQhYBDbqchCkEUAg65nYYoBFEIOOR2GqIQRCHgkNtpiEIQhYBDbqchCkEUAg65nYYoBFEIOOR2GqIQRCHgkNtpiEIQhYBDbqchCkEUAg65nYYoBFEIOOR2GqIQRCHgkNtpiEIQhYBDbqchCkEUAg65440oBFEIOOSON6IQRCHgkDveiEIQhYBD7ngjCkEUAg65440oBFEIOOSON6IQRCHgkDveiEIQhYBD7ngjCkEUAg65440oBFEIOOSON6IQRCHgkDveiEIQhYBD7ngjCkEUAg65440oBFEIOOSON6IQRCHgkDveiEIQhYBD7ngjCkEUAg65440oBFEIOOSON6IQRCHgkDveiEIQhYBD7ngjCkEUAg65440oBFEIOOSON6IQRCHgkDveiEIQhYDl5XgjCkEUApaX440oBFEIWF6ON6IQRCFgeTneiEIQhYDl5XgjCkEUApaX440oBFEIWF6ON6IQRCFgeTneiEIQhYDl5XgjCkEUApaX440oBFEIWF6ON6IQRCFgeTneiEIQhYDl5XgjCkEUApaX440oBFEIWF6ON6IQRCFgeTneiEIQhYDl5XgjCkEUApaX440oBFEIWF6ON6IQRCFgeTneiEIQhYDl5XgjCkEUApaX440ohD2j0NADIArdR0ShoQdAFLqPiEJDD4AodB8RhYYeAFHoPiIKDT0AotB9RBQaegBEofuIKDT0AIhC9xFRaOgBEIWiEFFo6AEQhaIQUWjoARCFohBRaOgBEIWiEFFo6AEQhaIQUWjoARCFohBRaOgBEIWiEFFo6AEQhaIQUWjoARCFohBRaOgBEIWiEFFo6AEQhaIQUWjoARCFohBRaOgBEIWiEFFo6AEQhaIQUWjoARCFohBRaOgBEIWiEFFo6AEQhaIQUWjoARCFohBvQRQCIApFId6CKARAFIpCvAVRCIAoFIV4C6IQAFFYLwojfgeBiygEAFEoChGFACAKRSGiEABEoShEFAKAKBSFiEIAEIWiEFEIAKJQFCIKAUAUikJEIQCIQlGIKAQAUSgKEYUAIApFIaIQAEShKEQUAsCxonAYp9259YhCABCFohBRCACiUBQiCgFAFIpCRCEA7BOFGUJQFCIKAUAUikJEIQCIQlGIKAQAUSgKEYUAUC8Ks8WfKEQUAoAoFIWIQgAQhaIQUQgAolAUIgoBQBSKQkQhAIhCUYgoBABRKAoRhQAgCkUhohAARKEoZAuiEABRKArdekQhAKJQFLr1iEIARKEodOsRhQCIQlHo1nsL/qEJAKJQFLr13oIoBMAhFIVuvbcgCgFwCEWhW+8tiEIAHEJR6NZ7C6IQAIdQFLr13oIoBMAhFIVuvbcgCgFwCEWhW+8tiEIAHMI2gk8UIgoBQBSKQkQhAIhCUYgoBABRKAoRhQAgCpfy10cUAoAoFIWIQgAQhaIQUQgAolAUIgoBoN8o9BdHFAKAKBSFiEIAEIWiEFEIAKJQFCIKAUAUikJEIQCIQlGIKAQAUSgKEYUAIApFIaIQAPqLQn9ZRCEAiEJRiCgEAFEoChGFACAKRSGiEABEoUBEFAKAKBSFiEIAEIWiEFEIAKJQFCIKASA+EIUgolAUAiAKRSGiUBQCIApFIaJQFAIgCkUholAUAuAfmohCRKEoBEAUikJEoSgEQBSKQkShKARAFIpCRKEoBEAUZorC+e8vBBGFACAKRSGiEABEoShEFAKAKBSFiELYZrkDZItCX5hsRCGiEEAUgihEFAKIQhCFiEIAUQhLoxAARKEoRBQCgCgUhYhCABCFohBRCACiUBQiCgFAFIpCRCEAiEJRiCgEAFEoChGFACAKRSFdeAKl0kva55njlwAAAABJRU5ErkJggg==";
+const MAP={w:215,h:195,res:0.05,ox:-6.02,oy:-5.48};
+const MAP_W=MAP.w*MAP.res, MAP_H=MAP.h*MAP.res;
+const ZONES=[
+ {id:"zone01",name:"卸货 A 区",type:"UNLOAD",goods:"A",p:[[4.417,3.999],[4.417,1.009],[2.964,0.966],[2.964,3.943]]},
+ {id:"zone02",name:"卸货 B 区",type:"UNLOAD",goods:"B",p:[[4.403,0.741],[4.417,-1.601],[2.992,-1.714],[2.992,0.642]]},
+ {id:"zone03",name:"装货区",type:"LOAD",goods:"A / B",p:[[-0.960,3.943],[-0.861,1.714],[-2.201,1.644],[-2.173,3.901]]},
+ {id:"zone04",name:"存储 A 区",type:"STORAGE",goods:"A",p:[[-5.687,-5.170],[-5.659,-2.970],[-4.248,-3.012],[-4.375,-5.086]]},
+ {id:"zone05",name:"存储 B 区",type:"STORAGE",goods:"B",p:[[-1.143,-2.264],[-1.242,-3.477],[-2.540,-3.308],[-2.498,-2.349]]},
+ {id:"zone06",name:"待机区",type:"IDLE",goods:"—",p:[[1.722,3.661],[0.183,3.647],[0.282,1.531],[1.581,1.643]]}
+];
+const STATIONS=[
+ {name:"卸货 A 工位",x:2.808,y:2.504},{name:"卸货 B 工位",x:2.780,y:-0.035},
+ {name:"装货工位",x:-2.441,y:2.758},{name:"存储 A 工位",x:-4.008,y:-4.423},
+ {name:"存储 B 工位",x:-1.990,y:-3.802},{name:"待机工位",x:0.480,y:3.252}
+];
+const ZONE_COLOR={LOAD:"#2f6fed",UNLOAD:"#e08c17",STORAGE:"#0f9b8e",IDLE:"#8a94a6"};
+const STATE={
+ IDLE:{txt:"空闲",c:"#8a94a6"},NAVIGATING:{txt:"导航中",c:"#2f6fed"},
+ GRASPING:{txt:"取货中",c:"#e08c17"},PLACING:{txt:"放货中",c:"#e08c17"},
+ CARRYING:{txt:"搬运中",c:"#0f9b8e"},CHARGING:{txt:"充电中",c:"#16a34a"},
+ ERROR:{txt:"异常",c:"#dc2626"}
+};
+const WHS=[
+ {id:"warehouse_01",name:"一号仓（演示）",status:"online",mapVersion:"v3.0",amr:6,last:"刚刚"},
+ {id:"warehouse_02",name:"二号仓（备用）",status:"offline",mapVersion:"v2.1",amr:4,last:"14 分钟前"},
+ {id:"warehouse_03",name:"三号仓（测试）",status:"online",mapVersion:"v1.4",amr:3,last:"2 秒前"}
+];
+function baseRobots(){
+ return [
+  {id:"amr_01",state:"IDLE",bat:96,x:0.48,y:3.25,yaw:0,task:null,path:[[0.48,3.25]],goods:null},
+  {id:"amr_02",state:"NAVIGATING",bat:78,x:-2.44,y:2.76,yaw:1.57,task:"T-2041",path:[[-2.44,2.76],[0.2,2.5],[2.81,2.50]],goods:{g:"A",total:8,done:2,run:1,pend:5}},
+  {id:"amr_03",state:"CARRYING",bat:64,x:0.90,y:0.40,yaw:0.3,task:"T-2042",path:[[0.90,0.40],[1.90,0.10],[2.78,-0.04]],goods:{g:"B",total:6,done:1,run:1,pend:4}},
+  {id:"amr_04",state:"CHARGING",bat:31,x:-4.01,y:-4.42,yaw:1.57,task:null,path:[[-4.01,-4.42]],goods:null},
+  {id:"amr_05",state:"PLACING",bat:87,x:2.78,y:-0.04,yaw:1.57,task:"T-2043",path:[[2.78,-0.04]],goods:{g:"A",total:5,done:4,run:1,pend:0}},
+  {id:"amr_06",state:"ERROR",bat:12,x:1.64,y:3.75,yaw:0,task:"T-2039",path:[[1.64,3.75]],goods:null}
+ ];
+}
+function baseTasks(){
+ return [
+  {id:"T-2041",type:"LOAD",robots:["amr_02"],goods:"A × 8",pct:25,state:"RUNNING"},
+  {id:"T-2042",type:"UNLOAD",robots:["amr_03"],goods:"B × 6",pct:18,state:"RUNNING"},
+  {id:"T-2043",type:"UNLOAD",robots:["amr_05"],goods:"A × 5",pct:80,state:"PLACING"},
+  {id:"T-2039",type:"LOAD",robots:["amr_06"],goods:"A × 4",pct:40,state:"INTERRUPTED"},
+  {id:"T-2036",type:"UNLOAD",robots:["amr_01"],goods:"B × 3",pct:100,state:"COMPLETED"}
+ ];
+}
+const S={wh:WHS[0],robots:baseRobots(),tasks:baseTasks(),sel:"amr_02",layers:{zones:true,stations:true,labels:true,trails:true},zoom:1,pan:{x:0,y:0},lastTick:Date.now(),trail:true,hover:null};
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const img=new Image(); img.src="data:image/png;base64,"+MAP_B64;
+let cv=$("#map"),ctx=cv.getContext("2d"),dpr=window.devicePixelRatio||1,CW=0,CH=0,view={s:1,ox:0,oy:0};
+
+function world2px(x,y){return [(x-MAP.ox)/MAP.res,(MAP.oy+MAP_H-y)/MAP.res];}
+function px2screen(px,py){return [view.ox+px*view.s,view.oy+py*view.s];}
+function world2screen(x,y){const [px,py]=world2px(x,y);return px2screen(px,py);}
+function screen2world(sx,sy){const px=(sx-view.ox)/view.s,py=(sy-view.oy)/view.s;return [MAP.ox+px*MAP.res,MAP.oy+MAP_H-py*MAP.res];}
+function hex2rgba(h,a){const n=parseInt(h.slice(1),16);return `rgba(${n>>16&255},${n>>8&255},${n&255},${a})`;}
+
+function resize(){
+ const r=cv.getBoundingClientRect();dpr=window.devicePixelRatio||1;
+ cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);
+ CW=r.width;CH=r.height;
+ const fit=Math.min((CW-36)/MAP.w,(CH-36)/MAP.h);
+ view.s=fit*S.zoom;
+ view.ox=(CW-MAP.w*view.s)/2+S.pan.x;
+ view.oy=(CH-MAP.h*view.s)/2+S.pan.y;
+ ctx.setTransform(dpr,0,0,dpr,0,0);
+ $("#pxPerM").textContent=(view.s/MAP.res).toFixed(0);
+ draw();
+}
+function draw(){
+ ctx.clearRect(0,0,CW,CH);
+ ctx.fillStyle="#ffffff";ctx.fillRect(0,0,CW,CH);
+ ctx.imageSmoothingEnabled=false;
+ const X=view.ox,Y=view.oy,W=MAP.w*view.s,H=MAP.h*view.s;
+ ctx.drawImage(img,X,Y,W,H);
+ // 1 m grid
+ ctx.strokeStyle="rgba(47,111,237,.10)";ctx.lineWidth=1;
+ for(let m=Math.ceil(MAP.ox);m<MAP.ox+MAP_W;m++){
+   const [px]=world2px(m,MAP.oy);const [sx]=px2screen(px,0);
+   ctx.beginPath();ctx.moveTo(sx,Y);ctx.lineTo(sx,Y+H);ctx.stroke();
+ }
+ for(let m=Math.ceil(MAP.oy);m<MAP.oy+MAP_H;m++){
+   const [,py]=world2px(MAP.ox,m);const [,sy]=px2screen(0,py);
+   ctx.beginPath();ctx.moveTo(X,sy);ctx.lineTo(X+W,sy);ctx.stroke();
+ }
+ // zones
+ if(S.layers.zones){
+  ZONES.forEach(z=>{
+   ctx.beginPath();z.p.forEach((p,i)=>{const [sx,sy]=world2screen(p[0],p[1]);i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy);});ctx.closePath();
+   const c=ZONE_COLOR[z.type];ctx.fillStyle=hex2rgba(c,.10);ctx.fill();
+   ctx.strokeStyle=hex2rgba(c,.65);ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.stroke();ctx.setLineDash([]);
+   if(S.layers.labels){
+    const cx=z.p.reduce((a,p)=>a+p[0],0)/z.p.length,cy=z.p.reduce((a,p)=>a+p[1],0)/z.p.length;
+    const [sx,sy]=world2screen(cx,cy);
+    ctx.fillStyle="rgba(255,255,255,.88)";ctx.fillRect(sx-42,sy-9,84,18);
+    ctx.fillStyle=c;ctx.font="11px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(z.name,sx,sy);
+   }
+  });
+ }
+ // stations
+ if(S.layers.stations){
+  STATIONS.forEach(st=>{
+   const [sx,sy]=world2screen(st.x,st.y);
+   ctx.beginPath();ctx.arc(sx,sy,4,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();
+   ctx.strokeStyle="#2f6fed";ctx.lineWidth=1.6;ctx.stroke();
+   if(S.layers.labels){ctx.fillStyle="#6b7688";ctx.font="10px sans-serif";ctx.textAlign="left";ctx.fillText(st.name,sx+7,sy+3);}
+  });
+ }
+ // trails
+ if(S.layers.trails&&S.trail){
+  const r=S.robots.find(r=>r.id===S.sel);
+  if(r&&r._trail&&r._trail.length>1){
+   ctx.beginPath();r._trail.forEach((p,i)=>{const [sx,sy]=world2screen(p[0],p[1]);i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy);});
+   ctx.strokeStyle="rgba(47,111,237,.55)";ctx.lineWidth=2;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([]);
+  }
+ }
+ // robots
+ S.robots.forEach(r=>{
+  const [sx,sy]=world2screen(r.x,r.y),col=STATE[r.state].c,sel=r.id===S.sel;
+  if(sel){ctx.beginPath();ctx.arc(sx,sy,18,0,Math.PI*2);ctx.fillStyle=hex2rgba(col,.14);ctx.fill();ctx.strokeStyle=hex2rgba(col,.55);ctx.lineWidth=1.4;ctx.stroke();}
+  ctx.save();ctx.translate(sx,sy);
+  ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.strokeStyle=col;ctx.lineWidth=2.2;ctx.stroke();
+  ctx.rotate(-r.yaw);
+  ctx.beginPath();ctx.moveTo(0,-6);ctx.lineTo(4,3);ctx.lineTo(0,1);ctx.lineTo(-4,3);ctx.closePath();ctx.fillStyle=col;ctx.fill();
+  ctx.restore();
+  ctx.beginPath();ctx.arc(sx+10,sy-9,3.2,0,Math.PI*2);ctx.fillStyle=r.bat<20?"#dc2626":r.bat<50?"#d97706":"#16a34a";ctx.fill();
+  if(S.layers.labels){
+   const label=r.id;ctx.font="600 10px sans-serif";const tw=ctx.measureText(label).width;
+   ctx.fillStyle="rgba(255,255,255,.92)";ctx.fillRect(sx-tw/2-4,sy+14,tw+8,15);
+   ctx.fillStyle="#1f2733";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(label,sx,sy+21.5);
+  }
+ });
+ // axis + scale bar
+ const [gx0,gy0]=world2screen(MAP.ox,MAP.oy);
+ ctx.strokeStyle="rgba(31,39,51,.35)";ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(gx0,gy0);ctx.lineTo(gx0+28,gy0);ctx.moveTo(gx0,gy0);ctx.lineTo(gx0,gy0-28);ctx.stroke();
+ ctx.fillStyle="#6b7688";ctx.font="10px sans-serif";ctx.textAlign="left";ctx.fillText("x",gx0+31,gy0+3);ctx.fillText("y",gx0-3,gy0-32);
+ const targetPx=90,meters=Math.max(1,Math.round(targetPx/(view.s/MAP.res)));
+ const barPx=meters*(view.s/MAP.res),bx=CW-barPx-24,by=CH-34;
+ ctx.fillStyle="rgba(255,255,255,.9)";ctx.fillRect(bx-10,by-16,barPx+30,30);
+ ctx.strokeStyle="#1f2733";ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(bx+barPx,by);ctx.moveTo(bx,by-4);ctx.lineTo(bx,by+4);ctx.moveTo(bx+barPx,by-4);ctx.lineTo(bx+barPx,by+4);ctx.stroke();
+ ctx.fillStyle="#1f2733";ctx.textAlign="center";ctx.fillText(meters+" m",bx+barPx/2,by-6);
+}
+function fmtAge(ms){return ms<1000?"0.4 s 前":(ms/1000).toFixed(0)+" s 前";}
+function renderList(){
+ $("#robotList").innerHTML=S.robots.map(r=>{
+  const st=STATE[r.state],b=r.bat;
+  const cls=b<20?"low":b<50?"mid":"";
+  return `<div class="ritem ${r.id===S.sel?"sel":""}" data-rid="${r.id}">
+   <span class="rdot" style="background:${st.c}"></span>
+   <div><div class="rname">${r.id}</div><div class="rstate">${st.txt}</div></div>
+   <div class="batt">${b.toFixed(0)}%<div class="bar"><i class="${cls}" style="width:${b}%"></i></div></div></div>`;
+ }).join("");
+ $$(".ritem").forEach(el=>el.onclick=()=>{S.sel=el.dataset.rid;renderList();renderDetail();draw();});
+}
+function renderDetail(){
+ const r=S.robots.find(r=>r.id===S.sel)||S.robots[0],st=STATE[r.state];
+ let g="";
+ if(r.goods){
+  const {g:gid,total,done,run,pend}=r.goods;
+  const seg=(v,c)=>`<i style="width:${v/total*100}%;background:${c}"></i>`;
+  g=`<div class="goods"><div class="kv"><span>当前货物</span><b>${gid} · 共 ${total}</b></div>
+   <div class="gstack">${seg(done,"#16a34a")}${seg(run,"#2f6fed")}${seg(pend,"#d7dde7")}</div>
+   <div class="legend"><em><s style="background:#16a34a"></s>已完成 ${done}</em><em><s style="background:#2f6fed"></s>进行中 ${run}</em><em><s style="background:#d7dde7"></s>待处理 ${pend}</em></div></div>`;
+ }
+ $("#detail").innerHTML=`
+  <div class="ring" style="background:conic-gradient(${r.bat<20?"#dc2626":r.bat<50?"#d97706":"#16a34a"} 0 ${r.bat}%,#e9edf3 ${r.bat}% 100%)"><b>${r.bat.toFixed(0)}%</b></div>
+  <div class="kv"><span>机器人 ID</span><b>${r.id}</b></div>
+  <div class="kv"><span>运行状态</span><b style="color:${st.c}">${st.txt}</b></div>
+  <div class="kv"><span>当前任务</span><b>${r.task||"—"}</b></div>
+  <div class="kv"><span>位置 (m)</span><b>${r.x.toFixed(2)}, ${r.y.toFixed(2)}</b></div>
+  <div class="kv"><span>数据龄</span><b id="detailAge">0.4 s 前</b></div>${g}`;
+ $("#trailBtn").textContent=S.trail?"隐藏轨迹":"显示轨迹";
+}
+function renderTasks(){
+ $("#taskCount").textContent=S.tasks.length+" 条";
+ $("#taskBody").innerHTML=S.tasks.map(t=>{
+  const pill={RUNNING:["p-run","执行中"],PLACING:["p-warn","放货中"],COMPLETED:["p-done","已完成"],INTERRUPTED:["p-err","已中断"],CANCELLED:["p-pend","已取消"],PENDING:["p-pend","待受理"],DELIVERY_UNKNOWN:["p-warn","回执未知"]}[t.state]||["p-pend",t.state];
+  const can=t.state!=="COMPLETED"&&t.state!=="CANCELLED"&&S.wh.status==="online";
+  const amrs=S.robots.filter(r=>t.robots.includes(r.id));
+  const carrying=amrs.some(r=>["GRASPING","PLACING","CARRYING"].includes(r.state));
+  return `<tr><td style="font-family:ui-monospace,monospace">${t.id}</td><td>${t.type==="LOAD"?"装货":"卸货"}</td>
+   <td>${t.robots.join(", ")}</td><td>${t.goods}</td>
+   <td><div class="prog"><div class="bar"><i style="width:${t.pct}%"></i></div><span>${t.pct}%</span></div></td>
+   <td><span class="pill ${pill[0]}">${pill[1]}</span></td>
+   <td><button class="btn sm danger" data-cancel="${t.id}" data-carry="${carrying}" ${can?"":"disabled"}>取消</button></td></tr>`;
+ }).join("");
+ $$("[data-cancel]").forEach(b=>b.onclick=()=>{
+  const id=b.dataset.cancel;
+  if(b.dataset.carry==="true"){
+   $("#confirmText").innerHTML=`任务 <b>${id}</b> 的 AMR 正在搬运 / 取放货。取消会触发 <code>cancelNavigation()</code> 与 <code>cmd_vel</code> 归零，并上报 <code>CARRY_ABORTED</code>；已在途的货物不会自动回退。确定继续吗？`;
+   $("#confirmModal").classList.add("show");
+   $("#confirmYes").onclick=()=>{cancelTask(id);$("#confirmModal").classList.remove("show");};
+  }else cancelTask(id);
+ });
+}
+function cancelTask(id){
+ const t=S.tasks.find(t=>t.id===id);if(!t)return;
+ t.state="CANCELLED";
+ S.robots.filter(r=>t.robots.includes(r.id)).forEach(r=>{r.state="IDLE";r.task=null;r.goods=null;r._trail=[...r.path];});
+ renderTasks();renderList();renderDetail();draw();
+}
+function renderHealth(){
+ const online=S.wh.status==="online";
+ $("#healthDetail").innerHTML=`
+  <div class="kv"><span>Edge 状态</span><b style="color:${online?"#16a34a":"#dc2626"}">${online?"在线":"离线"}</b></div>
+  <div class="kv"><span>心跳龄</span><b>${online?"1 s 前":"14 分钟前"}</b></div>
+  <div class="kv"><span>位姿龄</span><b>${online?"0.4 s 前":"—"}</b></div>
+  <div class="kv"><span>地图版本</span><b>${S.wh.mapVersion}</b></div>
+  <div class="kv"><span>AMR 数</span><b>${S.robots.length} 台</b></div>
+  <div class="kv"><span>只读链接</span><b>已关闭</b></div>`;
+}
+function renderWh(){
+ $("#whName").textContent=S.wh.name;$("#whDot").className="dot "+(S.wh.status==="online"?"on":"off");
+ $("#mapMeta").textContent=`${S.wh.id} · 地图 ${S.wh.mapVersion} · ${MAP_W.toFixed(2)} m × ${MAP_H.toFixed(2)} m`;
+ $("#badgeWh").textContent=S.wh.id;
+ $("#offlineBar").classList.toggle("show",S.wh.status!=="online");
+ $("#newTaskBtn").disabled=S.wh.status!=="online";
+ $("#whCards").innerHTML=WHS.map(w=>`<div class="whcard ${w.id===S.wh.id?"cur":""}" data-wid="${w.id}">
+   <h4>${w.name}</h4><p>${w.id}<br>地图 ${w.mapVersion} · ${w.amr} 台 AMR<br>最后上线：${w.last}</p>
+   <span class="st" style="color:${w.status==="online"?"#16a34a":"#dc2626"}">● ${w.status==="online"?"在线":"离线"}</span></div>`).join("");
+ $$(".whcard").forEach(el=>el.onclick=()=>{switchWh(el.dataset.wid);$("#whModal").classList.remove("show");});
+ renderHealth();
+}
+function switchWh(id){
+ const w=WHS.find(w=>w.id===id);if(!w)return;
+ S.wh=w;S.sel=null;S.pan={x:0,y:0};S.zoom=1;
+ const all=baseRobots();S.robots=all.slice(0,Math.min(w.amr,all.length)).map((r,i)=>({...r,_trail:[...r.path],_t:i*0.17}));
+ S.tasks=baseTasks().slice(0,Math.max(2,w.amr-1)).map(t=>({...t,robots:t.robots.filter(r=>S.robots.some(x=>x.id===r))}));
+ if(w.status!=="online")S.tasks.forEach(t=>t.state=t.state==="RUNNING"?"INTERRUPTED":t.state);
+ S.sel=(S.robots.find(r=>r.task)||S.robots[0]||{}).id||null;
+ S.lastTick=Date.now();
+ renderWh();renderList();renderDetail();renderTasks();resize();
+}
+function tick(){
+ const now=Date.now();S.lastTick=now;
+ if(S.wh.status!=="online")return;
+ S.robots.forEach(r=>{
+  if(["NAVIGATING","CARRYING"].includes(r.state)&&r.path.length>1){
+   r._t=(r._t||0)+0.14;
+   const seg=r.path.length-1,i=Math.min(Math.floor(r._t),seg-1),f=Math.min(1,r._t-i),a=r.path[i],b=r.path[i+1];
+   r.tx=a[0]+(b[0]-a[0])*f;r.ty=a[1]+(b[1]-a[1])*f;
+   r.yaw=Math.atan2(b[1]-a[1],b[0]-a[0]);
+   if(r._t>=seg){r._t=0;r.state=r.state==="NAVIGATING"?"GRASPING":"PLACING";}
+   r.bat=Math.max(5,r.bat-0.03);
+  }else{r.tx=r.x;r.ty=r.y;}
+  r._trail=r._trail||[];r._trail.push([r.x,r.y]);if(r._trail.length>300)r._trail.shift();
+ });
+ S.tasks.forEach(t=>{if(["RUNNING","PLACING"].includes(t.state)&&t.pct<95)t.pct=Math.min(95,t.pct+1);});
+ renderList();renderDetail();renderTasks();
+}
+let lastFrame=Date.now();
+function frame(){
+ const now=Date.now(),k=Math.min(1,(now-lastFrame)/1000);lastFrame=now;
+ let moving=false;
+ S.robots.forEach(r=>{if(r.tx!==undefined&&(Math.abs(r.tx-r.x)>0.001||Math.abs(r.ty-r.y)>0.001)){r.x+=(r.tx-r.x)*Math.min(1,k*6);r.y+=(r.ty-r.y)*Math.min(1,k*6);moving=true;}});
+ if(moving)draw();
+ requestAnimationFrame(frame);
+}
+// warehouse picker
+$("#whBtn").onclick=()=>$("#whModal").classList.add("show");
+// layer toggles
+$$(".lbtn").forEach(b=>b.onclick=()=>{const k=b.dataset.layer;S.layers[k]=!S.layers[k];b.classList.toggle("on",S.layers[k]);draw();});
+// zoom
+function setZoom(z){S.zoom=Math.max(.7,Math.min(3,z));resize();}
+$("#zoomIn").onclick=()=>setZoom(S.zoom*1.2);
+$("#zoomOut").onclick=()=>setZoom(S.zoom/1.2);
+$("#zoomReset").onclick=()=>{S.zoom=1;S.pan={x:0,y:0};resize();};
+cv.addEventListener("wheel",e=>{e.preventDefault();setZoom(S.zoom*(e.deltaY<0?1.1:.9));},{passive:false});
+let drag=null;
+cv.addEventListener("mousedown",e=>{drag={x:e.offsetX-S.pan.x,y:e.offsetY-S.pan.y};});
+window.addEventListener("mouseup",()=>drag=null);
+cv.addEventListener("mousemove",e=>{
+ const [wx,wy]=screen2world(e.offsetX,e.offsetY);
+ $("#coord").textContent=`x: ${wx.toFixed(2)} m　y: ${wy.toFixed(2)} m`;
+ if(drag){S.pan.x=e.offsetX-drag.x;S.pan.y=e.offsetY-drag.y;resize();return;}
+ let hit=null;
+ for(const r of S.robots){const [sx,sy]=world2screen(r.x,r.y);if(Math.hypot(e.offsetX-sx,e.offsetY-sy)<13){hit=r;break;}}
+ const tip=$("#tip");
+ if(hit){tip.style.display="block";tip.style.left=e.offsetX+"px";tip.style.top=e.offsetY+"px";tip.textContent=`${hit.id} · ${STATE[hit.state].txt} · ${hit.bat.toFixed(0)}%`;cv.style.cursor="pointer";}
+ else{tip.style.display="none";cv.style.cursor="crosshair";}
+});
+cv.addEventListener("mouseleave",()=>{$("#tip").style.display="none";});
+cv.addEventListener("click",e=>{
+ for(const r of S.robots){const [sx,sy]=world2screen(r.x,r.y);if(Math.hypot(e.offsetX-sx,e.offsetY-sy)<13){S.sel=r.id;renderList();renderDetail();draw();return;}}
+});
+// trail toggle
+$("#trailBtn").onclick=()=>{S.trail=!S.trail;renderDetail();draw();};
+// task modal
+function goodsLine(g="A",q=1){return `<div class="gline"><select class="gg"><option ${g==="A"?"selected":""}>A</option><option ${g==="B"?"selected":""}>B</option></select><input class="gq" type="number" min="1" value="${q}"><button class="btn sm gdel">×</button></div>`;}
+function resetTaskForm(){
+ $("#goodsLines").innerHTML=goodsLine("A",5);
+ $("#robotChecks").innerHTML=S.robots.map(r=>`<label><input type="checkbox" value="${r.id}">${r.id} <span style="color:var(--muted)">${STATE[r.state].txt}</span></label>`).join("");
+ $$("#robotChecks label").forEach(l=>l.onclick=()=>setTimeout(()=>l.classList.toggle("on",l.querySelector("input").checked),0));
+ $("#taskErr").style.display="none";
+}
+$("#addGoods").onclick=()=>{$("#goodsLines").insertAdjacentHTML("beforeend",goodsLine("B",1));};
+$("#goodsLines").addEventListener("click",e=>{if(e.target.classList.contains("gdel"))e.target.closest(".gline").remove();});
+$$("#typeRadio label").forEach((l,i)=>l.onclick=()=>{$$("#typeRadio label").forEach(x=>x.classList.remove("on"));l.classList.add("on");});
+$("#newTaskBtn").onclick=()=>{if(S.wh.status!=="online")return;resetTaskForm();$("#taskModal").classList.add("show");};
+$("#submitTask").onclick=()=>{
+ const lines=$$("#goodsLines .gline").map(l=>({g:l.querySelector(".gg").value,q:parseInt(l.querySelector(".gq").value,10)}));
+ const robots=$$("#robotChecks input:checked").map(i=>i.value);
+ const err=$("#taskErr");
+ if(!lines.length||lines.some(l=>!l.q||l.q<1)){err.textContent="每行货物的数量必须 > 0";err.style.display="block";return;}
+ if(!robots.length){err.textContent="robot_ids 不能为空：V3 不支持自动选机，请至少勾选一台 AMR";err.style.display="block";return;}
+ err.style.display="none";
+ const type=document.querySelector("#typeRadio input:checked").value;
+ const id="T-"+String(2044+Math.floor(Math.random()*900));
+ S.tasks.unshift({id,type,robots,goods:lines.map(l=>l.g+" × "+l.q).join(" / "),pct:0,state:"PENDING"});
+ robots.forEach(rid=>{const r=S.robots.find(r=>r.id===rid);if(r){r.state="NAVIGATING";r.task=id;r.path=[[r.x,r.y],[-2.44,2.76],[2.81,2.50]];r._t=0;r.goods={g:lines[0].g,total:lines[0].q,done:0,run:1,pend:lines[0].q-1};}});
+ S.sel=robots[0];
+ $("#taskModal").classList.remove("show");
+ renderTasks();renderList();renderDetail();draw();
+ setTimeout(()=>{const t=S.tasks.find(t=>t.id===id);if(t&&t.state==="PENDING"){t.state="RUNNING";t.pct=5;renderTasks();}},1200);
+};
+// close modals
+$$("[data-close]").forEach(b=>b.onclick=()=>b.closest(".modal-bg").classList.remove("show"));
+$$(".modal-bg").forEach(m=>m.onclick=e=>{if(e.target===m)m.classList.remove("show");});
+// ages
+setInterval(()=>{const age=Date.now()-S.lastTick;$("#hbAge").textContent=fmtAge(age);$("#poseAge").textContent=fmtAge(age);const d=$("#detailAge");if(d)d.textContent=fmtAge(age);},300);
+// boot
+let booted=false;
+function boot(){if(booted)return;booted=true;switchWh("warehouse_01");setInterval(tick,1000);requestAnimationFrame(frame);}
+img.onload=boot;img.onerror=boot;
+if(img.complete)boot();
+window.addEventListener("resize",resize);
+</script>
+</body>
+</html>

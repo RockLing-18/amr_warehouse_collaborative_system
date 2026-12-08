@@ -39,3 +39,15 @@ dist/
 Thumbs.db
 *.pem
 *.key
+
+# ================= 运行期凭据与数据（绝不入库）=================
+# Edge 从 enroll 换来的 MQTT 凭据缓存
+edge_credentials.json
+# Cloud 的 SQLite 库（WAL 模式会带 -wal / -shm）
+cloud_platform/data/
+*.db
+*.db-wal
+*.db-shm
+
+# ================= 本地工作区（记忆/草稿/临时产物）=================
+.workbuddy/

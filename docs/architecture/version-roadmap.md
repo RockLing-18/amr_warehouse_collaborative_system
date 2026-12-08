@@ -53,8 +53,8 @@
 | **V1** | 任务编排与状态同步 | `Implemented` | — | 已交付：Edge HTTP 任务注入、AMR 行为状态机、多机隔离、断网待补报与幂等表 | 见 `docs/development/v1-acceptance-checklist.md`；AC-011~014 未验证 |
 | **V1.5** | 验证基线 | `Planned` | V1 | **不新增任何业务功能**，只补测试证据与可观测性 | AC-011~014 全部实测通过并归档证据 |
 | **V2** | 资源仲裁 + 执行层骨架 | `Implemented` | V1.5 | 交通路权、电量真实化、行为树执行骨架 | 已交付并回归通过；数值参数采用调试默认值，生产值 V3 联调实测 |
-| **V3** | 云端 + Web + 物理台阶 | `Planned` | V2 | Cloud 通过 MQTT 下发任务、只读 Web 看板、货箱物理挂载 | 云端下发的任务端到端跑通，货箱可见地随车移动 |
-| **V4** | 车顶机械臂（移动操作） | `Planned` | V3 | 停稳后抓取，替换行为树 `Grasp` 叶节点 | 真实抓取成功/失败可观测、不翻车、多机隔离保持 |
+| **V3** | 云端平台 + Web 看板 | `Planned`（设计已冻结） | V2 | **公网** Cloud 通过 MQTT 5.0 下发任务、Edge 单向出站自注册、按真实比例的地图看板；**只加通道与观察层，不碰仿真与机器人本体** | Cloud 在公网、Edge 在内网（Cloud 无法反连）时，注册/位姿/任务/地图同步全链路跑通；`git diff` 不触碰 `data/`、`simulation_ws/`、`amr_description` |
+| **V4** | 车顶机械臂（移动操作） | `Planned` | V3 | 第一阶段货箱物理挂载，第二阶段停稳后抓取、替换行为树 `Grasp` 叶节点 | 货箱可见地随车移动；真实抓取成功/失败可观测、不翻车、多机隔离保持 |
 
 **不设 V5。** 行为树并入 V2，理由见第 3 节。
 
@@ -84,7 +84,7 @@
 | --- | --- |
 | V1.5 | 任何新业务功能、任何对外接口/消息字段变更、任何状态机改动 |
 | V2 | Cloud Platform、Web 界面、机械臂、视觉识别、完整 WMS、高级任务调度（8.3）、MySQL/Redis |
-| V3 | 机械臂抓取、移动中操作、完整 WMS、权限审计、生产级高可用、集群与跨仓库容灾 |
+| V3 | 货箱模型与物理挂载、机械臂抓取、移动中操作、任何仿真世界/SDF/地图包格式改动、完整 WMS、权限审计、生产级高可用、集群与跨仓库容灾 |
 | V4 | 移动中抓取、多臂协同、力控装配、SLAM 重定位、算法类研究、真实硬件驱动 |
 
 ---
@@ -118,8 +118,8 @@
 V1 (已交付)
   └─ V1.5 验证基线 ──── 补齐证据与可观测性，不新增功能
        └─ V2 资源仲裁 + BT 骨架 ──── 执行层骨架在此落地
-            └─ V3 云端 + Web + 货箱挂载 ──── 观察层与物理台阶
-                 └─ V4 车顶机械臂 ──── 只替换 BT 的 Grasp 叶节点
+            └─ V3 云端平台 + Web 看板 ──── 只加通道与观察层，不碰仿真
+                 └─ V4 车顶机械臂 ──── 第一阶段货箱挂载，第二阶段只替换 BT 的 Grasp 叶节点
 ```
 
 ### 4.1 关键依赖说明（为什么是这个顺序）
@@ -128,7 +128,7 @@ V1 (已交付)
 2. **行为树必须在 V2 落地，不能推迟到机械臂之后**：行为树处理的是「失败怎么办、谁优先、何时等待」，这些问题在只有底盘时就全部存在（导航失败、路权等待、低电量）。V2 的交通与电量恰好是行为树的两个条件节点。若 V2/V3/V4 先用 if-else 写死恢复逻辑，再统一重构，等于三次硬编码 + 一次大重构，违反「不大规模重构」规则。
 3. **机械臂是叶节点替换，不是树重构**：V2 的 `Grasp` 为 `Wait` 占位节点，V4 换成 `GraspAction`（内部接 MoveIt / 夹爪 / 接触检测），父树、Guard、Fallback、任务级 FSM 全程不动。这是把行为树放在 V2 的核心收益。
 4. **Cloud 与 Web 合并到 V3**：按 ADR-0001，Cloud 只是把任务入口从 Edge HTTP 换成 MQTT 发布，功能增量最小；Web 是同一条链的数据消费方，拆成两版会出现「有后端没画面」或「有画面没入口」。
-5. **货箱挂载放在 V3、机械臂放在 V4**：先把「货物在仿真里物理存在且能随车移动」做掉，V4 只引入「谁把它拿起来」这一个新变量，避免一次性引入臂、夹爪、货物模型、接触检测四个新变量。
+5. **货箱挂载与机械臂合并进 V4（货箱在前、臂在后）**：V3 收窄为「纯云端 + Web」，不碰仿真与机器人本体。货箱挂载是 Gazebo 物理插件问题，与 V3 的链路/渲染零文件交集，混进 V3 会让主线验收取决于一个插件能否编译通过；且 V4 必然要改挂载触发点（改由臂动作触发，而非状态推进），提前做的部分会被改掉一半。放进 V4 的第一阶段，仍保留「先消化货物物理存在、再引入臂 / 夹爪 / 接触检测」的降变量收益，只是不再单占一个版本。
 
 ---
 
@@ -155,10 +155,10 @@ V1 (已交付)
 | --- | --- | --- |
 | V1.5 | `docs/development/v1-acceptance-checklist.md`、`docs/TODO.md`、`docs/README.md` | AC-011~014 勾选与证据链接；校准 SRS 版本号与状态词 |
 | V2 | `docs/requirements/srs.md` 第 8 章、`interface-contract.md` 第 4/7 节、`docs/architecture/edge-data-model.md`、`amr-application-design.md`、`task-state-machine.md`、`system.md`、`AGENTS.md` 第 5 节 | 新增资源仲裁接口与数据表、BT 分层说明、电量字段语义、冻结边界的补充说明；新增 ADR |
-| V3 | `srs.md` 第 8.4 节、`interface-contract.md` 第 4 节、`system.md`、ADR-0001、`docs/README.md` | Cloud↔Edge MQTT 契约、Web 数据源、TBD-017 状态更新 |
+| V3 | `srs.md` 第 8.4 节、`interface-contract.md` 第 4/8 节、`system.md`、ADR-0001 / ADR-0004、`docs/README.md` | Cloud↔Edge 公网链路契约（enroll / presence / 心跳 / 位姿 / 任务 op / 地图同步）、Web 数据源、TBD-017/026/027/029 关闭 |
 | V4 | `srs.md` 第 2.4/8 章、`system.md`、`amr.md`、`amr-application-design.md`、`interface-contract.md` | 机械臂模型与控制接口、抓取状态语义、安全互锁约束 |
 
-**重要**：按 `AGENTS.md`，`docs/requirements/srs.md` 为需求基线，未经明确授权不得改动。上表列出的是「实施时应当同步」的目标，**不代表本次编写已修改 SRS**；本轮只新增路线图文档与一份索引条目。
+**重要**：按 `AGENTS.md`，`docs/requirements/srs.md` 为需求基线，改动需明确授权。V3 合并已获授权：SRS 升 **V0.21**，同步 8.4 节（V3 已立项）与 TBD-017（关闭），并在 `interface-contract.md` 新增 §9 登记跨公网接口。V1 / V2 需求语义未改动。
 
 ---
 
@@ -208,10 +208,10 @@ V1 (已交付)
 | TBD-023 | V2 | 行为树技术选型 | **已定**：BehaviorTree.CPP v4 + Groot2；XML 放 `amr_behavior_manager/config/behavior_trees/`；自定义节点放 `src/`、头文件按需放 `include/`。已实现 `CarryTree/NavLegTree/HomeTree`、`NavigateToPose/GateTraffic/Grasp/Place/Report/ReleaseTrafficRight` 节点与 Blackboard 字段 | 否（已关闭） |
 | TBD-024 | V2 | 软件急停接口 | **已关闭**：V2 不新增独立软件急停节点 / 接口；急停语义由任务取消 / 异常路径的 `cancelNavigation()` + `cmd_vel` 归零承接；后续如需外部急停再立项 | 否（已关闭） |
 | TBD-025 | V1.5 | `trace_id` 落地形态 | 是否进入 MQTT 消息字段（属接口变更，需同步契约）还是仅存在于日志（零侵入）；跨进程传播格式 | 是 |
-| TBD-026 | V3 | Web 技术栈与部署 | 前端框架、是否独立进程、静态资源托管位置、只读边界的鉴权方式 | 否（可在设计阶段确定） |
-| TBD-027 | V3 | 双 EMQX 连接细节 | Cloud 侧与 Edge 侧 broker 的地址、凭据注入方式、topic 映射与桥接策略 | 是 |
-| TBD-028 | V3 | 货箱模型与挂载 | 货箱模型来源（新 SDF 还是复用 world）、`attach/detach` 插件选型、载重是否影响底盘动力学 | 是 |
-| TBD-029 | V3 | 云端是否改变选机语义 | 是否仍要求 `robot_ids` 非空、是否允许云端/Edge 自动选择参与 AMR（V1 明确不支持） | 是 |
+| TBD-026 | V3 | Web 技术栈与部署 | **已关闭（2026-12-08）**：Vue 3 + TypeScript + Vite + Pinia + Element Plus + Canvas 2D；与 Cloud 同源部署（FastAPI 挂静态资源），只读边界用只读 token 中间件。见 V3 实现规格 §7.8 | 否（已关闭） |
+| TBD-027 | V3 | 双 EMQX 连接细节 | **已关闭（2026-12-08）**：**不用 Broker Bridge**；Edge 内新增 `CloudLink` 作为 MQTT 5.0 客户端直连云端 broker（应用层桥接），凭据由 HTTPS `enroll` 发放并落盘缓存，ACL 锁 `warehouse/{自身id}/#`；链路**仅 Edge 出站**，Cloud 不反连。见 ADR-0004、V3 实现规格 §7.2 | 否（已关闭） |
+| TBD-028 | V4（2026-12-08 由 V3 移交） | 货箱模型与挂载 | 货箱模型来源（新 SDF 还是复用 world）、`attach/detach` 插件选型、载重是否影响底盘动力学。V3 不碰仿真，本项随货箱挂载进入 V4 第一阶段，开工前必须明确 | 是 |
+| TBD-029 | V3 | 云端是否改变选机语义 | **已关闭（2026-12-08）**：不放宽。仍要求 `robot_ids` 非空，Web 侧只做「从当前仓库 AMR 中勾选」，不做自动选机；自动调度属 SRS 8.3 | 否（已关闭） |
 | TBD-030 | V4 | 机械臂形态与控制 | 自由度、夹爪类型、MoveIt2 还是预定义关节轨迹、是否引入深度相机 | 是 |
 | TBD-031 | V4 | 抓取成功判定 | 接触检测 / 夹爪闭合反馈 / 超时判定；抓取失败的重试与回退策略 | 是 |
 | TBD-032 | V4 | 车顶臂对模型与 TF 的影响 | mass/inertia 重调范围、`base->arm` TF 链、多机 namespace 下 MoveIt 配置生成方式 | 是 |
@@ -223,7 +223,7 @@ V1 (已交付)
 | TBD-038 | V2 | 按需触发的时序参数（由「多路口流水线编排」重命名并收窄） | **已定案（V0.20 修订）**：运行时按需触发主模型、目标全程 D、**全程不订阅 `plan`**、被拒 cancel + 等 result 回调 + 同侧等待点重导航、**`T_retry = 10 s` 固定无 jitter**、事件驱动优先于轮询、申请带 ETA + `lease_ttl`；`REQUESTING` 收 `GRANTED` 零动作、仅 `WAITING` 获批才重发 D。实现期参数：`lease_ttl=180 s`、滞回 `0.10 m`、`T_retry=10 s`；生产值转 V3 实测。见 V2 分册 3.2.2 / 3.2.3 / 3.6 | 否（已关闭，数值转 V3） |
 | TBD-039 | V2 | AMR 侧几何加载与区域判据（由「路径求交」大幅缩小，V0.20 再修订） | 新建 `traffic_gate_loader` 读取独立 `traffic_gates.yaml` 的 4 点 `polygon` 与 `wait_poses{l1,l2}`（经 `MapInfo.traffic_gates_yaml` 下发）；`inside = point_in_poly(center, polygon)` 边沿检测 + 滞回、`entry_side` 锁存与同侧就近；**无 `plan` 订阅**。已实现：`traffic_gate_loader`、`TrafficGate` 边沿/滞回/`entry_side`、`map_tool` 6 条几何校验（第 6 条转 V3）。见 V2 分册 3.2.1.2 / 3.2.1.4、实现规格 §5.1 / §5.3 | 否（已关闭） |
 
-> 已有事项直接引用原编号，不重复登记：**TBD-017**（Cloud Platform 后续形态：CLI / HTTP 脚本 / FastAPI 未定）、**TBD-004**（任务取消的安全策略，V1.5 验证时需给出最低可行规则）、**TBD-009**（断网期间的任务取消）、**TBD-010**（任务状态冲突合并规则）、**TBD-019**（Edge 故障恢复细节）。
+> 已有事项直接引用原编号，不重复登记：**TBD-017**（Cloud Platform 后续形态：**已关闭 2026-12-08**，定为 FastAPI + Vue3，见 ADR-0004）、**TBD-004**（任务取消的安全策略：**已关闭 2026-12-08**，任意状态可取消 + 搬运中二次确认，见 V3 实现规格 §7.13.1 D4）、**TBD-009**（断网期间的任务取消）、**TBD-010**（任务状态冲突合并规则）、**TBD-019**（Edge 故障恢复细节）。
 
 ---
 
@@ -233,8 +233,8 @@ V1 (已交付)
 | --- | --- | --- |
 | V1.5 验证基线 | [`roadmap/v1.5-validation-baseline.md`](roadmap/v1.5-validation-baseline.md) | AC-011~014 实测、故障注入框架、trace_id、基准实验、文档校准 |
 | V2 资源仲裁与行为树 | [`roadmap/v2-resource-arbitration-and-bt.md`](roadmap/v2-resource-arbitration-and-bt.md) | 统一资源仲裁、交通权限、电量、BT 骨架、降级矩阵 |
-| V3 云端 Web 与物理交互 | [`roadmap/v3-cloud-web-and-physical-goods.md`](roadmap/v3-cloud-web-and-physical-goods.md) | Cloud Platform、Web 看板、货箱 attach/detach、可选项 |
-| V4 车顶机械臂 | [`roadmap/v4-mobile-manipulation.md`](roadmap/v4-mobile-manipulation.md) | 移动操作、Grasp 叶节点替换、安全互锁、模型与控制器 |
+| V3 云端平台与 Web 看板 | [`roadmap/v3-cloud-web.md`](roadmap/v3-cloud-web.md) · [`roadmap/v3-cloud-web-implementation-spec.md`](roadmap/v3-cloud-web-implementation-spec.md) | 版本任务书（范围/批次/Edge 配合清单/TBD）与实现规格（FR/NFR、公网拓扑、两段式接入、1 Hz 位姿、地图双向同步、数据表、broker 配置） |
+| V4 车顶机械臂 | [`roadmap/v4-mobile-manipulation.md`](roadmap/v4-mobile-manipulation.md) | 货箱模型与挂载（第一阶段）、移动操作、Grasp 叶节点替换、安全互锁、模型与控制器 |
 
 ---
 

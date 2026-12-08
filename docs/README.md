@@ -21,11 +21,14 @@
 | Interface Contract | Draft |
 | V2 Traffic Control Chain | Planned（设计已冻结） |
 | V2 Implementation Spec | Planned（设计已冻结） |
+| V3 Cloud & Web Implementation Spec | Planned（设计已冻结） |
+| V3 Cloud REST / WS Contract | Planned（字段已冻结，待实现） |
 
 ## 权威需求
 
 - [软件需求规格说明书](requirements/srs.md)：V1 需求、范围、验收标准和 TBD。
-- [接口契约](requirements/interface-contract.md)：Edge HTTP、MQTT 任务消息、ROS2 接口名称和 QoS/幂等规则。
+- [接口契约](requirements/interface-contract.md)：Edge HTTP、MQTT 任务消息、ROS2 接口名称和 QoS/幂等规则（§9 为 V3 Cloud ↔ Edge 公网链路）。
+- [V3 Cloud REST / WebSocket 契约](requirements/openapi-v3.yaml)：**字段级单一来源** —— 21 个路径 / 23 个操作的请求体、响应体、错误码枚举、`edge_token` 与 MQTT 凭据的区别，以及 `x-ws-events` 里 10 个服务端推送事件的 payload。前后端并行开工前必须以此对齐。
 - [HTTP 错误码](requirements/http-error-codes.md)：Edge HTTP API 的统一响应和错误码。
 - [AMR 待补报文件格式](requirements/pending-task-reports-format.md)：`pending_task_reports.json` 结构、写入和清理规则。
 - [项目待办与交付清单](TODO.md)：后续开发、测试和验收的工作清单。
@@ -47,12 +50,17 @@
   - 配套图（人类阅读版）：[进程边界与数据流](assets/v2-traffic-dataflow.svg) · [五场景时序](assets/v2-traffic-sequence.svg)
   - **[图的可读文字版](architecture/roadmap/v2-traffic-diagrams.md)**：两张 SVG 的 mermaid 纯文字转写，**供写代码的 agent / 纯文本工具读取**（`flowchart` + 4 张 `sequenceDiagram` + `stateDiagram-v2`）；语义真值仍是控制链文档 §4 逐跳表 / §6 五场景
 - [V2 实现规格与功能流程](architecture/roadmap/v2-implementation-spec.md)：**给实现者直接照着写代码的开工依据** —— 已冻结命名与消息字段表、模块/类清单、`TrafficGate` 状态机、逐步伪代码、Edge 仲裁伪代码、全场景功能流程、配置项、错误与竞态处理、实现顺序与自检清单
+- [V3 云端平台与 Web 看板 · 版本任务书](architecture/roadmap/v3-cloud-web.md)：V3 范围与边界（只加通道与观察层）、交付批次 M0–M3、Edge 侧配合清单、契约不变式、文件级改动清单、TBD 关闭情况
+- [V3 云端与 Web · 需求基线与实现规格](architecture/roadmap/v3-cloud-web-implementation-spec.md)：**V3 实现者的开工依据** —— FR/NFR 与验收标准、公网部署拓扑、两段式接入（enroll + presence）、判活三层、1 Hz 位姿通道、地图双向同步、数据表、broker 安全配置、存储选型判定
+  - 决策依据：[ADR-0004 Cloud 部署在公网、Edge 单向出站](architecture/adr/0004-cloud-public-deployment-and-edge-outbound.md)
+  - **字段级契约**：[`openapi-v3.yaml`](requirements/openapi-v3.yaml)（REST + `x-ws-events`）；DTO → 前端 ViewModel 的字段名映射见实现规格 §7.14
+  - [V3 Web 看板可交互原型](assets/prototype/v3-web-prototype.html)：单文件 HTML（内嵌真实 `warehouse_01` 栅格地图），演示仓库切换、按比例的地图俯视图、1 Hz 位姿与插值帧、AMR 详情与 `goods_status` 四量、任务创建/进度/取消（搬运中二次确认）、离线降级。**静态模拟数据，不连接真实服务**
 
 ## 已确认关键决策
 
 - 需求权威文档为 `docs/requirements/srs.md`。
 - README 采用“V1 当前范围 + 未来愿景”结构。
-- V1 暂不实现 Cloud Platform，采用 Edge 侧任务注入。
+- V1 暂不实现 Cloud Platform，采用 Edge 侧任务注入；**V3 起实现公网 Cloud Platform + Web 看板，规则见根目录 `AGENTS.md` §4**（单向出站、Edge 不新增监听端口、凭据不下发客户端）。
 - 仿真实例字段统一使用 `instance_id`。
 - V2 路权逻辑并入 `amr_behavior_manager`（**不设独立模块、不新建 ROS2 包**）；`amr_power_manager` 为 V2 独立模块。
 - V2 路权专用 ROS2 topic 为 `traffic_request` / `traffic_response`；MQTT 为 `amr/{robot_id}/traffic_rights/request` / `response`，动作由 payload `op` 承载。
@@ -69,5 +77,10 @@
 - `amr_agent` 与 `amr_behavior_manager` 通过 `task_command` / `task_event` 通信，并新增 TaskCommand/TaskEvent 消息。
 - `map -> zone -> station -> location` 是货物点位映射关系；zone 使用 `goods_ids`，任务不携带 target 字段。
 - V1 先假设所有 zone 均为货物相关区域。
+- **V3 Cloud 部署在公网、Edge 在客户内网；链路只有 Edge 单向出站，Cloud 不反连 Edge**（ADR-0004）。所有 Cloud→Edge 的 HTTP 调用仅为同机调试，`EDGE_ALLOW_DIRECT_HTTP` 默认 `false`。
+- V3 仓库发现采用 **Edge 自注册**（HTTPS `enroll` 换凭据 + MQTT retained `presence` 宣告上线），不用配置文件清单。
+- V3 Cloud↔Edge 协议分工：HTTPS 只承担引导面（enroll/续期/吊销）与文件面（地图包/诊断包）；MQTT 5.0 承担控制面（任务 CREATE/CANCEL）与遥测面（位姿 1 Hz、任务状态）。跨公网只有 `warehouse/{id}/*` 一个粒度，不暴露机器人。
+- V3 地图包**双向同步、由 Edge 判方向**，判等只认 `sha256`；两侧都改过时 Edge 赢，Cloud 保留旧版可回滚。
+- V3 存储默认 SQLite（WAL），MySQL 仅作可选 profile，切换只改 `CLOUD_DB_URL`。
 
 未确认事项继续以 TBD 记录，不在本索引中自行填充。

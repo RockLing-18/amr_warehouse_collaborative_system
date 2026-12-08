@@ -179,6 +179,8 @@ V1 暂不实现 Cloud Platform，由调用方通过 Edge Server 的 HTTP API 注
 
 V1 阶段没有 Cloud，因此这些 Topic 可以先不启用；但 Topic 名称和消息结构必须提前冻结。
 
+> **V3 补充**：`warehouse/{warehouse_id}/task` 在 V3 中由 Cloud 发布，**新增 `op` 字段**（`CREATE` / `CANCEL`）承载动作，消息结构在 §4.2 基础上向后兼容扩展（缺省 `op` 等价 `CREATE`）。V3 新增的仓库级 topic（`register` / `heartbeat` / `register/ack` / `robot/status` / `map/sync`）**不在此表**，见 §9.2。`amr/*` 开头的 topic 永远不过公网。
+
 ### 4.2 Cloud → Edge 任务下发消息
 
 ```json
@@ -981,3 +983,204 @@ V1 已有实体文件 `MapInfo.msg`（`map_info` topic，字段 `warehouse_id` /
 | 8 | 新 `traffic_gate_loader` | 解析 `polygon` / `wait_poses{l1,l2}`（含 `long_axis` / `centroid` 派生）供 `TrafficGate` 使用；读取细节属 TBD-039。 |
 
 > **实体与交付状态**：8.2 的 4 个 V2 `.msg` **尚无实体文件**，仅以文本定义于本契约与 `v2-implementation-spec.md` §2，V2 实现时创建；V1 的 `MapInfo.msg` 已有实体文件，但 `traffic_gates_yaml` 字段**尚未落地**，V2 实现时补入。`traffic_gates.yaml` 实际地图数据、C++ 实现与工具链代码一律未动。**`TrafficRequest.msg` / `TrafficResponse.msg` 字段集合保持不变**，不新增 `plan` 相关订阅或字段。
+
+---
+
+## 9. V3 Cloud ↔ Edge 公网链路（2026-12-08 冻结）
+
+> **权威设计**：[V3 实现规格](../architecture/roadmap/v3-cloud-web-implementation-spec.md)；**决策记录**：[ADR-0004](../architecture/adr/0004-cloud-public-deployment-and-edge-outbound.md)。
+> 本节登记**跨公网**的接口、topic 与消息结构，是 V3 实现与联调的格式依据。V1/V2 的 `amr/*` topic 全部留在客户内网，**不在本节范围内**。
+
+### 9.1 链路方向（不可协商）
+
+- **只有 Edge → Cloud 的连接**。Cloud 不发起任何到 Edge 的 HTTP 或 MQTT 连接。
+- 客户侧只需放行 `443/tcp`（HTTPS）与 `8883/tcp`（MQTTS）**出站**。
+- 协议分工：HTTPS = 引导面（enroll / 续期 / 吊销）+ 文件面（地图包 / 诊断包）；MQTT 5.0 = 控制面（任务）+ 遥测面（位姿 / 状态）。
+- 跨公网的粒度**只有 `warehouse`**，不暴露 `robot_id`。
+
+### 9.2 Topic 总表
+
+| Topic | 方向 | QoS | retain | 发布者 | 订阅者 | 说明 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `warehouse/{id}/register` | Edge → Cloud | 1 | **是**（含 LWT） | Edge | Cloud | 上线/下线宣告；进程消失由 LWT 代发 |
+| `warehouse/{id}/heartbeat` | Edge → Cloud | 0 | 否 | Edge | Cloud | 5 s 一次；丢一拍由下一拍补上 |
+| `warehouse/{id}/register/ack` | Cloud → Edge | 1 | 否 | Cloud | Edge | **仅拒绝注册时发**，非 retained |
+| `warehouse/{id}/robot/status` | Edge → Cloud | 0 | 否 | Edge | Cloud | 1 Hz 全量聚合（不是增量） |
+| `warehouse/{id}/task` | Cloud → Edge | 1 | 否 | Cloud | Edge（仅本仓） | `op=CREATE` / `op=CANCEL`，结构见 9.4.5 |
+| `warehouse/{id}/task/status` | Edge → Cloud | 1 | 否 | Edge | Cloud | 结构沿用 §4.7 |
+| `warehouse/{id}/map/sync` | Cloud → Edge | 1 | 否 | Cloud | Edge（仅本仓） | 只带 `map_version` + `sha256`，**不带文件** |
+
+`{id}` 为 `warehouse_id`。Edge 侧**只订阅自己仓库的精确 topic**（不用通配符）；Cloud 侧用 `warehouse/+/...` 通配订阅。ACL 必须在 broker 侧兜底（见 9.7）。
+
+### 9.3 HTTPS 接口（全部由 Edge 发起）
+
+| 方法 | 路径（Cloud 侧） | 用途 | 鉴权 |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/edge/enroll` | 用预置 enrollment token 换 MQTT 凭据与 `edge_token` | `Authorization: Bearer <enrollment_token>` |
+| `POST` | `/api/v1/edge/enroll/renew` | 凭据续期（`lease_expires_at` 前 7 天） | `Authorization: Bearer <edge_token>` |
+| `POST` | `/api/v1/edge/maps` | 上传地图包（multipart zip） | `Authorization: Bearer <edge_token>` |
+| `GET` | `/api/v1/edge/maps/{map_version}` | 下载地图包（Cloud 有新版本时） | `Authorization: Bearer <edge_token>` |
+| `POST` | `/api/v1/edge/diagnostics` | 上传诊断包（可选，M3） | `Authorization: Bearer <edge_token>` |
+
+**凭据只走 MQTT CONNECT 的 `username` / `password`**，不得出现在任何 retained 消息中（broker 会持久化整段 payload）。
+
+> **两个 token 与一套 MQTT 凭据不要混**（2026-12-08 补充）：`enrollment_token` 只用于 `enroll`；`edge_token` 由 `enroll` / `renew` 发放，专用于上表其余 Edge→Cloud 的 HTTPS 接口；`mqtt.password` 只用于 broker CONNECT。**`renew` 不能用 MQTT 密码当 HTTP 鉴权**，否则轮换时 API 与 broker 会同时断。三者字段与生命周期见 [`openapi-v3.yaml`](openapi-v3.yaml) 的 `EdgeEnrollResponse` / `EdgeRenewResponse`。
+
+#### 9.3.1 Web 侧 HTTPS 接口（浏览器 → Cloud，方向与 9.3 相反）
+
+单管理员会话（2026-12-08 第七轮定案），完整口径见 V3 实现规格 §7.13.1。
+
+| 方法 | 路径 | 用途 | 鉴权 |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/auth/login` | 提交管理员口令，成功后 `Set-Cookie: session=<id>; HttpOnly; Secure; SameSite=Lax`（默认 8 h），响应带 `csrf_token` | 无（登录接口本身） |
+| `POST` | `/api/v1/auth/logout` | 使会话失效 | 会话 cookie |
+| `GET` | `/api/v1/auth/session` | 前端启动时确认登录态 | 会话 cookie |
+| `POST` | `/api/v1/auth/share` | 签发只读分享链接（绑定单个仓库，默认 72 h） | 会话 cookie + CSRF；`viewer` 返回 403 |
+| `GET` | `/s/{token}` | 只读分享链接**页面入口**（同源 HTML，随后由页面以 `viewer` 会话调 `/snapshot`） | `cloud_share_token`；中间件对任何写操作返回 403 |
+
+> 本节只定鉴权口径。**请求体 / 响应体 / 错误码枚举 / WS 事件负载的字段级定义以 [`openapi-v3.yaml`](openapi-v3.yaml) 为准**（含 `x-ws-events`）；实现时两处必须一致，不得各自起名。
+
+**规则**：① 口令哈希只在环境变量 `CLOUD_ADMIN_PASSWORD_HASH`，**不建用户表**；② 所有 `/api/v1/*`（除登录外）与 `WS /ws/dashboard` 握手都校验会话 cookie；③ 写操作校验 `csrf_token`（`SameSite=Lax` 不能单独防跨站写）；④ 连续失败 5 次锁 5 min；⑤ **MQTT 凭据、broker 地址、Edge 地址一律不下发浏览器**（§9.1 / NFR-09）；⑥ 会话错误统一返回 401，不区分「口令错」与「会话过期」。
+
+> 会话表 `cloud_session`、只读链接表 `cloud_share_token` 的 DDL 见 V3 实现规格 §7.9。V3 不做多用户 / 角色 / 审计流。
+
+### 9.4 消息结构
+
+#### 9.4.1 `register`（retained，QoS 1）
+
+```json
+{
+  "schema": "v3.warehouse.register.2",
+  "warehouse_id": "warehouse_01",
+  "edge_instance_id": "0f3c7a1e-6b2d-4c8a-9f10-2b7d5e3a1c44",
+  "display_name": "一号仓（演示）",
+  "status": "online",
+  "edge_version": "2.0.0",
+  "map_version": "warehouse_01@2026-11-23T10:22:31Z",
+  "map_sha256": "9f2c1d...",
+  "capabilities": ["traffic_gates", "charging", "power_mode"],
+  "robot_count": 4,
+  "started_at": "2026-12-08T09:00:00+08:00",
+  "sent_at": "2026-12-08T09:00:02+08:00",
+  "reason": null
+}
+```
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `status` | 是 | `online` / `offline` |
+| `reason` | 否 | 仅 `offline` 时有意义：`graceful_shutdown` / `unexpected_disconnect` / `rejected_by_cloud` |
+| `map_sha256` | 否 | 地图同步的**判等依据**；缺失时按"未同步"处理 |
+| `sent_at` | 是 | Cloud 用它做时效判定（超 15 s 标 `unverified`，不直接标在线） |
+
+> **禁止字段**：`token`、`password`、`http_base_url`。凭据不进 payload；Cloud 不反连 Edge，地址无意义。
+
+#### 9.4.2 `heartbeat`（非 retained，QoS 0，5 s）
+
+```json
+{ "warehouse_id": "warehouse_01", "edge_instance_id": "0f3c...", "robot_count": 4,
+  "map_version": "...", "map_sha256": "9f2c...", "sent_at": "2026-12-08T09:00:07+08:00" }
+```
+
+#### 9.4.3 `register/ack`（非 retained，QoS 1，仅拒绝时）
+
+```json
+{ "accepted": false, "reason": "warehouse_id_conflict", "conflict_with": "9b2e...", "sent_at": "..." }
+```
+
+`reason ∈ {warehouse_id_conflict, rejected_by_cloud, schema_unsupported}`。
+
+> 拒绝时**不得**往 `warehouse/{id}/register` 发任何 retained 消息，否则会覆盖原记录。
+
+#### 9.4.4 `robot/status`（非 retained，QoS 0，1 Hz 全量聚合）
+
+```json
+{
+  "schema": "v3.robot.status.1",
+  "warehouse_id": "warehouse_01",
+  "sent_at": "2026-12-08T09:12:03.120+08:00",
+  "robots": [
+    { "robot_id": "amr_01", "instance_id": "amr_01_sim", "state": "WORKING",
+      "battery": 78.5, "is_charging": false,
+      "x": 1.23, "y": -0.45, "yaw": 1.57,
+      "current_task_id": "task_0007",
+      "updated_at": "2026-12-08T09:12:03.010+08:00" }
+  ]
+}
+```
+
+- **全量而非增量**：10 台约 2 KB/s，带宽可忽略；增量需维护"上一帧"状态机，出错表现为"某台车永远停在旧位置"。
+- 无机器人时也要发 `robots: []`，兼作弱心跳。
+- `state` 取值与 Edge `tbl_robot_status` / SRS 状态枚举一致，不新增枚举。
+
+#### 9.4.5 `task`（Cloud → Edge，QoS 1）
+
+`op=CREATE`（**缺省值**）—— 结构同 §4.2，增加 `op`：
+
+```json
+{ "message_id": "...", "warehouse_id": "warehouse_01", "task_id": "task_001",
+  "op": "CREATE", "task_type": "UNLOAD",
+  "robot_ids": ["robot_01"], "goods": [{ "goods_id": "A", "goods_name": "A", "quantity": 10 }],
+  "created_at": "2026-12-08T09:20:00+08:00" }
+```
+
+`op=CANCEL` —— 只需标识任务：
+
+```json
+{ "message_id": "...", "warehouse_id": "warehouse_01", "task_id": "task_001",
+  "op": "CANCEL", "created_at": "2026-12-08T09:25:00+08:00" }
+```
+
+> **向后兼容**：不带 `op` 的消息等价 `op=CREATE`，V1 的 Edge 实现与既有测试不受影响。
+
+#### 9.4.6 `map/sync`（Cloud → Edge，QoS 1）
+
+```json
+{ "warehouse_id": "warehouse_01", "map_version": "warehouse_01@2026-12-08T10:00:00Z",
+  "sha256": "3a7f...", "sent_at": "..." }
+```
+
+Edge 收到后自行 `GET /api/v1/edge/maps/{map_version}` 拉取，校验 `sha256` 后**原子替换**。大文件不走 MQTT。
+
+### 9.5 会话与消息过期（MQTT 5.0）
+
+| 项 | Edge 侧 | Cloud 侧 | 作用 |
+| --- | --- | --- | --- |
+| `clean_start` | `false` | `false` | 断线重连恢复会话 |
+| `session_expiry_interval` | 300 s | 3600 s | Edge 断 5 分钟内的指令不丢 |
+| `message_expiry_interval` | — | 任务 600 s、状态 30 s | **防止 Edge 离线一夜后重连瞬间收到一批过期任务并执行**（安全问题） |
+| LWT | `topic=register`、`retain=true`、`payload=offline`、`will_delay_interval=5 s` | — | `kill -9` 时 broker 代发；延迟避免闪断误报 |
+
+### 9.6 幂等与语义
+
+| 场景 | 规则 |
+| --- | --- |
+| 任务重复投递 | Edge 按 **`task_id`** 幂等：已存在则返回既有任务，**不重复下发 AMR、不重复占用货物配额**（V2 `TaskService::createTask` 已实现，撞 `41002` 视为成功）。`message_id` 仅用于追踪。 |
+| `publish` 成功 | **不等于 Edge 受理**。Cloud 侧任务保持"已发出"态，只有收到 `task/status` 才转 `ACCEPTED` / `RUNNING`。 |
+| 30 s 无回执 | 标 `DELIVERY_UNKNOWN`（**不是 `FAILED`**，它可能已在执行），UI 提示"命令可能未送达"。 |
+| 注册重复 | 同 `warehouse_id` + 同 `edge_instance_id` 视为重启/重连，更新不告警；不同实例且原记录在线 → 拒绝（9.4.3）。 |
+| 地图同 sha 重复同步 | 返回 `deduplicated`，两侧都不动，不产生新版本行。 |
+| 状态冲突 | **Edge 为准**，Cloud 只标注；Cloud 记录"发出过什么"，Edge 记录"实际发生了什么"。 |
+
+### 9.7 broker 安全要求（生产必须）
+
+| # | 项 | 要求 |
+| --- | --- | --- |
+| 1 | 监听 | 只开 TLS `8883`（WSS `8884` 供浏览器场景预留）；**不对外暴露明文 1883** |
+| 2 | 认证 | 一机一密，凭据来自 `enroll`，与 `warehouse_id` 绑定；Cloud 侧只存哈希 |
+| 3 | ACL | Edge 账号只能 pub/sub `warehouse/{自身id}/#`（其中 pub 限 `register` / `heartbeat` / `robot/status` / `task/status`，sub 限 `task` / `map/sync` / `register/ack`）；Cloud 账号可 sub `warehouse/+/...`、pub `warehouse/+/task`、`warehouse/+/map/sync`、`warehouse/+/register/ack`；**兜底 deny** |
+| 4 | 会话 | 开启 `session_expiry_interval`；`max_queued_messages` ≤ 1000，防止离线消息吃光内存 |
+| 5 | 持久化与限流 | retained 与数据卷持久化（`emqx_data`）；每客户端发布限流（如 50 msg/s） |
+
+> **不给 Edge 通配符**：一旦开放 `warehouse/+/task`，任何一台 Edge 都能给别家仓库下任务。
+> **安全边界要说清**：TLS 单向 + 一机一密 + ACL 防的是误注册、串仓与凭据泄露后的横向移动；不防"拿到 broker 管理员权限的人"。mTLS 与租户体系留 V4。
+
+### 9.8 与 V1/V2 的关系（不变式）
+
+| 项 | 状态 |
+| --- | --- |
+| `POST /api/tasks`、`GET /api/tasks/{id}`、`POST /api/tasks/{id}/cancel` | **保留，行为不变** |
+| `amr/{robot_id}/task`、`amr/{robot_id}/task/status`、`warehouse/{id}/task/{task_id}/state`、`amr/{robot_id}/traffic_rights/*` | **不变，且不过公网** |
+| `task_state` 枚举、`goods_status` 四量、ACK / `pending_task_reports.json` | **不变** |
+| `robot_ids` 非空、不支持自动选机 | **不变**（TBD-029 已关闭：不放宽） |
+| `§4.2` 任务消息 | **向后兼容扩展** `op` 字段，缺省等价 `CREATE` |

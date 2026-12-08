@@ -1,0 +1,1276 @@
+openapi: 3.1.0
+
+info:
+  title: AMR Cloud Platform API（V3）
+  version: 3.0.0
+  summary: 公网 Cloud 对 Web 看板与 Edge 的全部 HTTP 接口
+  description: |
+    本文件是 V3 唯一的 REST 契约来源，实现时必须与之逐字段一致；WS 事件见文末 `x-ws-events`。
+
+    **通用约定**
+
+    - 所有字段 `snake_case`；时间一律 RFC 3339 字符串（带时区，统一 `+08:00` 或 `Z`）。
+    - 成功响应直接返回资源对象，不套 `code / msg / data` 信封（那是 Edge 本地 HTTP 的约定，见 interface-contract §3，两者**不要混用**）。
+    - 失败统一返回 `Error`，`error.code` 是给前端做分支判断的稳定枚举，`error.message` 只给人看。
+    - 鉴权：Web 侧走 `session` cookie（`HttpOnly; Secure; SameSite=Lax`），写操作另需请求头 `X-CSRF-Token`；Edge 侧走 `Authorization: Bearer <edge_token>`。**MQTT 凭据绝不出现在任何响应体里**，只有 `enroll` / `enroll/renew` 例外（那是发给 Edge 的）。
+    - 分页：`limit` + `cursor`，`next_cursor` 为 `null` 表示到底。V3 不需要 offset 分页。
+    - 所有 `warehouse_id` 必须能在注册表中查到，否则 `404 WAREHOUSE_NOT_FOUND`。
+
+    **Edge 侧三种凭据的区别（易混）**
+
+    | Token | 谁用 | 用途 | 有效期 |
+    | --- | --- | --- | --- |
+    | `enrollment_token` | 人工预置 | 仅调 `POST /edge/enroll`，换出下面两样 | 30 天，可吊销 |
+    | `edge_token` | Edge 进程 | 调 `POST /edge/enroll/renew`、`/edge/maps*`、`/edge/diagnostics` | 90 天，随 renew 轮换 |
+    | `mqtt.password` | Edge 的 MQTT 客户端 | broker CONNECT | 90 天，旧密码宽限 24 h |
+
+servers:
+  - url: https://{cloud_host}
+    description: 生产（公网，TLS 必须由受信 CA 签发）
+    variables:
+      cloud_host:
+        default: cloud.example.com
+  - url: http://localhost:9000
+    description: 本地开发（`CLOUD_MQTT_TLS=false` 时同样只用于本机）
+
+tags:
+  - name: auth
+    description: 登录、会话、只读分享链接
+  - name: warehouse
+    description: 仓库发现与首屏聚合
+  - name: map
+    description: 地图元数据、底图、上传与版本回滚
+  - name: robot
+    description: AMR 快照与轨迹
+  - name: task
+    description: 任务下发、查询、取消
+  - name: alert
+    description: 告警
+  - name: edge
+    description: Edge → Cloud（全部由 Edge 主动发起）
+
+security:
+  - cookieAuth: []
+
+paths:
+
+  /api/v1/auth/login:
+    post:
+      tags: [auth]
+      summary: 管理员登录
+      description: "成功后 `Set-Cookie: session=...; HttpOnly; Secure; SameSite=Lax`，并在响应体返回 CSRF token。"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, maxLength: 64 }
+                password: { type: string, maxLength: 128 }
+      responses:
+        "200":
+          description: 登录成功
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+              description: session=<opaque>; HttpOnly; Secure; SameSite=Lax; Path=/
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionInfo" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyAttempts"
+
+  /api/v1/auth/logout:
+    post:
+      tags: [auth]
+      summary: 退出登录
+      responses:
+        "204": { description: 已退出，cookie 失效 }
+
+  /api/v1/auth/session:
+    get:
+      tags: [auth]
+      summary: 当前会话状态
+      description: 前端首屏先调它；`401` 表示未登录，跳登录页。
+      responses:
+        "200":
+          description: 已登录
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionInfo" }
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  /api/v1/auth/share:
+    post:
+      tags: [auth]
+      summary: 签发只读分享链接
+      description: 只读链接绑定单个仓库，访问 `/s/{token}` 时以 `viewer` 身份进入，所有写操作返回 `403`。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [warehouse_id]
+              properties:
+                warehouse_id: { type: string }
+                ttl_hours: { type: integer, minimum: 1, maximum: 720, default: 72 }
+      responses:
+        "200":
+          description: 已签发
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ShareToken" }
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /api/v1/warehouses:
+    get:
+      tags: [warehouse]
+      summary: 仓库列表
+      description: 仓库来自 Edge 自注册，没有新增/删除接口；`status` 由「心跳 + 位姿龄」判定。
+      responses:
+        "200":
+          description: 仓库列表（含离线仓库，前端置灰展示）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [warehouses, server_time]
+                properties:
+                  warehouses:
+                    type: array
+                    items: { $ref: "#/components/schemas/WarehouseSummary" }
+                  server_time: { type: string, format: date-time }
+
+  /api/v1/warehouses/{warehouse_id}/snapshot:
+    get:
+      tags: [warehouse]
+      summary: 首屏聚合快照
+      description: 一次拿到切换仓库所需的全部数据，避免首屏发 6 个请求。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: 快照
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Snapshot" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouse_id}/map:
+    get:
+      tags: [map]
+      summary: 地图元数据
+      description: 不含像素，只含渲染与交互所需的几何；底图请取 `image_url`。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: 地图元数据
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapMeta" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [map]
+      summary: 上传地图包（Web 侧）
+      description: |
+        校验通过后落盘并 `publish warehouse/{id}/map/sync`，Edge 自行下载。
+        **`sha256` 已存在时返回 `200 {deduplicated:true}`，不报错**（Edge 每次启动都会比对，不幂等会刷一堆冲突）。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 地图包 zip，必须含 map.yaml / map.pgm / zones.yaml / stations.yaml（traffic_gates.yaml 可选），≤ 50 MB
+                map_version:
+                  type: string
+                  description: 缺省为 `{warehouse_id}@{built_at}`，由 Cloud 生成
+                built_at: { type: string, format: date-time }
+                notes: { type: string, maxLength: 200 }
+      responses:
+        "200":
+          description: 幂等命中，未产生新版本
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapUploadResult" }
+        "202":
+          description: 已接收，正在通知 Edge
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapUploadResult" }
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+
+  /api/v1/warehouses/{warehouse_id}/map/image.png:
+    get:
+      tags: [map]
+      summary: 地图底图
+      description: "PGM 转 PNG，按 `map_version` 强缓存（`ETag = sha256`，`Cache-Control: immutable`）。"
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: PNG
+          headers:
+            ETag:
+              schema: { type: string }
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "304": { description: 未修改 }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouse_id}/map/versions:
+    get:
+      tags: [map]
+      summary: 地图版本列表
+      description: 用于回滚。仅保留最近 20 个版本与最近 30 天。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: 版本列表
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versions]
+                properties:
+                  versions:
+                    type: array
+                    items: { $ref: "#/components/schemas/MapVersion" }
+
+  /api/v1/warehouses/{warehouse_id}/map/versions/{map_version}/activate:
+    post:
+      tags: [map]
+      summary: 回滚到指定版本
+      description: 把旧版本重新标记为 `active` 并再发一次 `map/sync`；不删除任何文件。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/MapVersion"
+      responses:
+        "202":
+          description: 已通知 Edge
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapUploadResult" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouse_id}/robots:
+    get:
+      tags: [robot]
+      summary: AMR 快照
+      description: 首屏之后按需刷新用；实时更新走 WS `robot_delta`。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      responses:
+        "200":
+          description: 全量快照
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [robots, server_time]
+                properties:
+                  robots:
+                    type: array
+                    items: { $ref: "#/components/schemas/RobotSnapshot" }
+                  server_time: { type: string, format: date-time }
+
+  /api/v1/warehouses/{warehouse_id}/robots/{robot_id}/trajectory:
+    get:
+      tags: [robot]
+      summary: 单台 AMR 的近期轨迹
+      description: 按需拉取（点开某台车时），不做推送；Cloud 内存里每台最多保留 300 点。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/RobotId"
+        - name: minutes
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 60, default: 5 }
+      responses:
+        "200":
+          description: 轨迹（按时间升序）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trajectory" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouse_id}/tasks:
+    get:
+      tags: [task]
+      summary: 任务列表
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - name: state
+          in: query
+          description: 多值用逗号分隔，如 `RUNNING,ACCEPTED`
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: 任务列表（按 `created_at` 倒序）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TaskList" }
+    post:
+      tags: [task]
+      summary: 下发任务
+      description: |
+        两条路径：① 立即 `publish` 到 MQTT；② 返回 `201` 并把 `delivery.state` 置 `PUBLISHED`。
+        **`publish` 成功 ≠ Edge 受理**：30 s 内没收到 `task/status` 回执，Cloud 把 `delivery.state` 改成 `DELIVERY_UNKNOWN` 并派告警。
+        `client_request_id` 用于防重复点击：同一个 id 重复提交返回首次创建的任务（`200` 而非 `201`）。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TaskCreateRequest" }
+      responses:
+        "201":
+          description: 已创建并下发
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "200":
+          description: 幂等命中（`client_request_id` 重复）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/ValidationError"
+        "503":
+          $ref: "#/components/responses/WarehouseOffline"
+
+  /api/v1/warehouses/{warehouse_id}/tasks/{task_id}:
+    get:
+      tags: [task]
+      summary: 任务详情
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      responses:
+        "200":
+          description: 任务详情
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/warehouses/{warehouse_id}/tasks/{task_id}/cancel:
+    post:
+      tags: [task]
+      summary: 取消任务
+      description: |
+        任意非终态都可取消（2026-12-08 决策，TBD-004 关闭）。后端只发 `op=CANCEL`，
+        实际停止依赖 Edge 的 `cancelNavigation()` + `cmd_vel` 归零，并上报 `CARRY_ABORTED`。
+        **已终态**（`SUCCEEDED` / `FAILED` / `CANCELLED` / `INTERRUPTED`）返回 `409 TASK_TERMINAL`，前端据此提示而不是重试。
+        `GRASPING` / `PLACING` / `CARRYING` 的二次确认在前端做，后端不区分。
+      parameters:
+        - $ref: "#/components/parameters/WarehouseId"
+        - $ref: "#/components/parameters/TaskId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string, maxLength: 200 }
+      responses:
+        "202":
+          description: 取消已下发，等待 Edge 回执
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Task" }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 任务已终态
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/alerts:
+    get:
+      tags: [alert]
+      summary: 告警列表
+      parameters:
+        - name: warehouse_id
+          in: query
+          schema: { type: string }
+        - name: level
+          in: query
+          schema: { type: string, enum: "[info, warn, crit]" }
+        - name: unread_only
+          in: query
+          schema: { type: boolean, default: false }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+      responses:
+        "200":
+          description: 告警列表（按 `created_at` 倒序）
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [alerts]
+                properties:
+                  alerts:
+                    type: array
+                    items: { $ref: "#/components/schemas/Alert" }
+                  unread_count: { type: integer }
+
+  /api/v1/edge/enroll:
+    post:
+      tags: [edge]
+      summary: 换取 MQTT 凭据与 edge_token
+      description: |
+        第一段接入。请求头 `Authorization: Bearer <enrollment_token>`。
+        **失败必须分类处理**：`401/403` 停止自动重试（token 失效或已吊销），本地降级运行并告警；
+        `5xx` / 网络不可达才指数退避（5 s → 5 min 封顶）。
+        `409` 表示同仓库有另一个实例在线，**不要立刻重试**，退避到 60 s 周期，等对方被判离线后自动接管。
+      security:
+        - enrollmentBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EdgeEnrollRequest" }
+      responses:
+        "200":
+          description: 发放成功（`mqtt.password` 明文只在此刻出现一次）
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EdgeEnrollResponse" }
+        "401":
+          description: enrollment token 无效或已吊销
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: 仓库被另一个在线实例占用
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/v1/edge/enroll/renew:
+    post:
+      tags: [edge]
+      summary: 轮换凭据
+      description: "`lease_expires_at` 前 7 天自动调用；旧 MQTT 密码在 24 h 宽限期后失效（宽限期用于重连过渡）。"
+      security:
+        - edgeBearer: []
+      responses:
+        "200":
+          description: 新凭据
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EdgeRenewResponse" }
+        "401":
+          $ref: "#/components/responses/EdgeTokenInvalid"
+
+  /api/v1/edge/maps:
+    post:
+      tags: [edge]
+      summary: 上传地图包（Edge 侧）
+      description: |
+        `sha256` 已存在时返回 `200 {deduplicated:true}`；上传成功后该版本标 `source=edge_upload`。
+        **判等只认 `sha256`，不认 `map_version`**（时间戳受两侧时钟影响）。
+      security:
+        - edgeBearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, sha256]
+              properties:
+                file: { type: string, format: binary, description: zip，≤ 50 MB }
+                sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+                map_version: { type: string }
+                built_at: { type: string, format: date-time }
+      responses:
+        "200":
+          description: 幂等命中
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapUploadResult" }
+        "201":
+          description: 已保存
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MapUploadResult" }
+        "401":
+          $ref: "#/components/responses/EdgeTokenInvalid"
+
+  /api/v1/edge/maps/{map_version}:
+    get:
+      tags: [edge]
+      summary: 下载地图包
+      description: 返回 zip 流。Edge 侧必须下到 `data/.incoming/`，校验 `sha256` 后再 `rename()` 替换，校验失败不得替换现用地盘。
+      security:
+        - edgeBearer: []
+      parameters:
+        - $ref: "#/components/parameters/MapVersion"
+      responses:
+        "200":
+          description: zip 流
+          headers:
+            X-Map-Sha256:
+              schema: { type: string }
+          content:
+            application/zip:
+              schema: { type: string, format: binary }
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/edge/diagnostics:
+    post:
+      tags: [edge]
+      summary: 上传诊断包
+      description: 可选（M3）。内容为 `tar.gz`：最近 500 行 Edge 日志 + 配置摘要（不含密码）+ 版本信息 + 数据库 schema 版本。
+      security:
+        - edgeBearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary, description: tar.gz，≤ 20 MB }
+                note: { type: string, maxLength: 200 }
+      responses:
+        "202":
+          description: 已接收
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [diagnostic_id]
+                properties:
+                  diagnostic_id: { type: string }
+                  received_at: { type: string, format: date-time }
+
+components:
+
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session
+      description: 登录后由 `Set-Cookie` 下发，`HttpOnly; Secure; SameSite=Lax`
+    enrollmentBearer:
+      type: http
+      scheme: bearer
+      description: 人工预置的 enrollment token，只用于 `POST /edge/enroll`
+    edgeBearer:
+      type: http
+      scheme: bearer
+      description: enroll/renew 返回的 `edge_token`，用于其余 Edge 接口
+
+  parameters:
+    WarehouseId:
+      name: warehouse_id
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z0-9_]+$" }
+    RobotId:
+      name: robot_id
+      in: path
+      required: true
+      schema: { type: string }
+    TaskId:
+      name: task_id
+      in: path
+      required: true
+      schema: { type: string }
+    MapVersion:
+      name: map_version
+      in: path
+      required: true
+      schema: { type: string }
+
+  responses:
+    Unauthorized:
+      description: 未登录或会话过期
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example:
+            error: { code: UNAUTHORIZED, message: 未登录或会话已过期 }
+    Forbidden:
+      description: 无写权限（只读链接或 role=viewer）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: 仓库 / 机器人 / 任务 / 地图版本不存在
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    BadRequest:
+      description: 语义不合法（如含不可用 AMR、仓库离线）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: 字段校验失败，`details.fields` 给出逐字段原因
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    WarehouseOffline:
+      description: 仓库离线，任务无法下发
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooLarge:
+      description: 上传超过限制
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyAttempts:
+      description: 登录失败次数过多（连续失败 5 次锁定 5 min，与 interface-contract §9.3.1 一致）
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    EdgeTokenInvalid:
+      description: edge_token 无效、过期或已吊销
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+
+  schemas:
+
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { $ref: "#/components/schemas/ErrorCode" }
+            message: { type: string }
+            details:
+              type: object
+              additionalProperties: true
+              description: "结构化补充，如 `{ \"fields\": { \"robot_ids\": \"不能为空\" } }`"
+            request_id: { type: string, description: 排障时用它去日志里捞整条请求 }
+
+    ErrorCode:
+      type: string
+      enum:
+        - UNAUTHORIZED
+        - INVALID_CREDENTIALS
+        - TOO_MANY_ATTEMPTS
+        - FORBIDDEN
+        - NOT_FOUND
+        - WAREHOUSE_NOT_FOUND
+        - WAREHOUSE_OFFLINE
+        - ROBOT_NOT_AVAILABLE
+        - TASK_TERMINAL
+        - VALIDATION_ERROR
+        - MAP_SYNC_IN_PROGRESS
+        - MAP_INVALID
+        - MAP_TOO_LARGE
+        - ENROLL_TOKEN_INVALID
+        - WAREHOUSE_OCCUPIED
+        - EDGE_TOKEN_INVALID
+        - INTERNAL
+
+    SessionInfo:
+      type: object
+      required: [authenticated, role, csrf_token]
+      properties:
+        authenticated: { type: boolean }
+        role: { type: string, enum: "[operator, viewer]" }
+        warehouse_scope:
+          type: [string, "null"]
+          description: "`null` 表示全部仓库；只读链接为具体 `warehouse_id`"
+        csrf_token: { type: string, description: 写操作需放进 `X-CSRF-Token` 头 }
+        expires_at: { type: string, format: date-time }
+
+    ShareToken:
+      type: object
+      required: [token, url, warehouse_id, expires_at]
+      properties:
+        token: { type: string }
+        url: { type: string, description: "形如 `/s/{token}`，同源相对路径" }
+        warehouse_id: { type: string }
+        expires_at: { type: string, format: date-time }
+
+    WarehouseSummary:
+      type: object
+      required: [warehouse_id, display_name, status, robot_count, online_robot_count]
+      properties:
+        warehouse_id: { type: string }
+        display_name: { type: string }
+        status:
+          type: string
+          enum: [online, offline]
+          description: online = 心跳 15 s 内且 register 未过期
+        status_reason:
+          type: string
+          description: 离线原因，如 `heartbeat_timeout` / `credential_revoked`
+        edge_instance_id: { type: string }
+        edge_version: { type: string }
+        capabilities:
+          type: array
+          items: { type: string }
+        registered_at: { type: string, format: date-time }
+        last_register_at: { type: string, format: date-time }
+        last_heartbeat_at: { type: string, format: date-time }
+        pose_age_ms:
+          type: [integer, "null"]
+          description: 最近一帧位姿的数据龄；`null` 表示从未收到
+        robot_count: { type: integer }
+        online_robot_count: { type: integer }
+        map_version: { type: "[string, \"null\"]" }
+        map_sha256: { type: "[string, \"null\"]" }
+
+    RobotSnapshot:
+      type: object
+      required: [robot_id, state, battery, x, y, yaw, updated_at]
+      properties:
+        robot_id: { type: string }
+        instance_id: { type: string }
+        state:
+          type: string
+          description: 与 Edge `tbl_robot_status` / SRS 状态枚举一致，V3 不新增取值
+        battery: { type: number, minimum: 0, maximum: 100 }
+        is_charging: { type: boolean }
+        x: { type: number, description: 世界坐标，米 }
+        y: { type: number }
+        yaw: { type: number, description: "弧度，[-pi, pi]" }
+        current_task_id: { type: "[string, \"null\"]" }
+        updated_at:
+          type: string
+          format: date-time
+          description: Edge 侧采集时间（取自消息里的 `updated_at`，不是 Cloud 收到时间）
+        age_ms:
+          type: integer
+          description: Cloud 附加：`server_time - sent_at`，用于 UI 显示「N 秒前」
+        stale:
+          type: boolean
+          description: Cloud 附加：`age_ms > CLOUD_STATUS_STALE_S × 1000`，UI 置灰但不改变 `state`
+
+    GoodsItem:
+      type: object
+      required: [goods_id, quantity]
+      properties:
+        goods_id: { type: string }
+        goods_name: { type: string }
+        quantity: { type: integer, minimum: 1 }
+
+    GoodsStatus:
+      type: object
+      description: 四量恒等式 `total = in_progress + completed + pending`；V3 不改语义
+      required: [total_quantity, in_progress_quantity, completed_quantity, pending_quantity]
+      properties:
+        total_quantity: { type: integer, minimum: 0 }
+        in_progress_quantity: { type: integer, minimum: 0 }
+        completed_quantity: { type: integer, minimum: 0 }
+        pending_quantity: { type: integer, minimum: 0 }
+
+    TaskState:
+      type: string
+      enum: [PENDING, ACCEPTED, RUNNING, SUCCEEDED, FAILED, CANCELLED, INTERRUPTED]
+
+    Task:
+      type: object
+      required: [task_id, warehouse_id, task_type, robot_ids, goods, state, goods_status, progress_pct, delivery, created_at, updated_at]
+      properties:
+        task_id: { type: string }
+        warehouse_id: { type: string }
+        task_type: { type: string, enum: "[LOAD, UNLOAD]" }
+        robot_ids:
+          type: array
+          minItems: 1
+          items: { type: string }
+        unload_zone_priority: { type: boolean, default: false }
+        goods:
+          type: array
+          minItems: 1
+          items: { $ref: "#/components/schemas/GoodsItem" }
+        state: { $ref: "#/components/schemas/TaskState" }
+        goods_status: { $ref: "#/components/schemas/GoodsStatus" }
+        progress_pct:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: 由 `goods_status.completed / total` 得出；`total=0` 时为 0
+        delivery:
+          $ref: "#/components/schemas/DeliveryInfo"
+        per_robot:
+          type: array
+          description: 按 AMR 拆分的执行状态（Edge 的 `task/status` 是单机粒度的，Cloud 在此聚合）
+          items:
+            type: object
+            required: [robot_id, state, updated_at]
+            properties:
+              robot_id: { type: string }
+              state: { type: string }
+              reason: { type: string }
+              updated_at: { type: string, format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        started_at: { type: "[string, \"null\"]", format: date-time }
+        completed_at: { type: "[string, \"null\"]", format: date-time }
+        cancel_requested_at: { type: "[string, \"null\"]", format: date-time }
+        last_reason: { type: string, description: 最近一次失败/中断/取消的原因，成功时为空 }
+
+    DeliveryInfo:
+      type: object
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [PUBLISHED, ACCEPTED, DELIVERY_UNKNOWN]
+          description: |
+            `PUBLISHED` 已 publish 但未收到回执；`ACCEPTED` 已收到 Edge 的 `task/status`；
+            `DELIVERY_UNKNOWN` 30 s 无回执（可能是 broker 离线或 Edge 未订阅），前端需显著提示
+        published_at: { type: "[string, \"null\"]", format: date-time }
+        ack_at: { type: "[string, \"null\"]", format: date-time }
+
+    TaskCreateRequest:
+      type: object
+      required: [task_type, robot_ids, goods]
+      properties:
+        client_request_id:
+          type: string
+          description: 幂等键（UUID v4，前端每次打开表单生成一个）；重复提交返回首次结果
+        task_type: { type: string, enum: "[LOAD, UNLOAD]" }
+        robot_ids:
+          type: array
+          minItems: 1
+          description: 不能为空；V3 不做自动选机
+          items: { type: string }
+        goods:
+          type: array
+          minItems: 1
+          description: 同一趟可含多类货物；各 `goods_id` 不得重复
+          items: { $ref: "#/components/schemas/GoodsItem" }
+        unload_zone_priority: { type: boolean, default: false }
+        note: { type: string, maxLength: 200 }
+
+    TaskList:
+      type: object
+      required: [tasks]
+      properties:
+        tasks:
+          type: array
+          items: { $ref: "#/components/schemas/Task" }
+        next_cursor: { type: "[string, \"null\"]" }
+
+    Trajectory:
+      type: object
+      required: [robot_id, points]
+      properties:
+        robot_id: { type: string }
+        minutes: { type: integer }
+        points:
+          type: array
+          description: 按时间升序，最多 `CLOUD_TRAJ_POINTS`
+          items:
+            type: object
+            required: [x, y, t]
+            properties:
+              x: { type: number }
+              y: { type: number }
+              yaw: { type: number }
+              t: { type: string, format: date-time }
+
+    MapMeta:
+      type: object
+      required: [warehouse_id, map_version, sha256, resolution, origin, width, height, image_url]
+      properties:
+        warehouse_id: { type: string }
+        map_version: { type: string, description: "格式 `{warehouse_id}@{built_at_iso8601}`" }
+        sha256: { type: string, pattern: "^[a-f0-9]{64}$" }
+        built_at: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
+        resolution: { type: number, description: 米/像素，当前仓库 0.05 }
+        origin:
+          type: object
+          required: [x, y, yaw]
+          properties:
+            x: { type: number }
+            y: { type: number }
+            yaw: { type: number }
+          description: PGM 左下角在世界坐标中的位置（与 ROS map_server 约定一致）
+        width: { type: integer, description: 像素 }
+        height: { type: integer }
+        image_url: { type: string, description: 同源路径，前端按 `resolution` 与 `origin` 换算贴图 }
+        sync_state:
+          type: string
+          enum: [idle, downloading, applied, failed]
+          description: Edge 侧是否已应用该版本；`downloading` 时前端禁止建任务与取消
+        zones:
+          type: array
+          items: { $ref: "#/components/schemas/Zone" }
+        stations:
+          type: array
+          items: { $ref: "#/components/schemas/Station" }
+        traffic_gates:
+          type: object
+          description: 来自可选的 `traffic_gates.yaml`；缺失表示该地图无窄道
+          properties:
+            present: { type: boolean }
+            gates:
+              type: array
+              items: { $ref: "#/components/schemas/TrafficGate" }
+        goods_catalog:
+          type: array
+          description: "`goods_id → zone → station → location` 的展开结果，供建单下拉与点选"
+          items:
+            type: object
+            required: [goods_id]
+            properties:
+              goods_id: { type: string }
+              goods_name: { type: string }
+              zone_ids:
+                type: array
+                items: { type: string }
+
+    Zone:
+      type: object
+      required: [zone_id, polygon]
+      properties:
+        zone_id: { type: string }
+        name: { type: string }
+        type: { type: string, description: V1 不区分货物/非货物区域，V3 不改 `zones.yaml` 语义 }
+        polygon:
+          type: array
+          description: 世界坐标顶点，米；首尾不闭合
+          items:
+            type: array
+            minItems: 2
+            maxItems: 2
+            items: { type: number }
+        goods_ids:
+          type: array
+          items: { type: string }
+
+    Station:
+      type: object
+      required: [station_id, zone_id, x, y]
+      properties:
+        station_id: { type: string }
+        zone_id: { type: string }
+        type: { type: string }
+        x: { type: number }
+        y: { type: number }
+        yaw: { type: number }
+
+    TrafficGate:
+      type: object
+      required: [gate_id, l1, l2]
+      description: 端边中点 L1/L2 与两个等待点；几何由 `traffic_gates_editor` 产出，V3 只展示不编辑
+      properties:
+        gate_id: { type: string }
+        long_axis_deg: { type: number }
+        width_m: { type: number }
+        l1:
+          type: object
+          required: [x, y, yaw]
+          properties:
+            x: { type: number }
+            y: { type: number }
+            yaw: { type: number }
+        l2:
+          type: object
+          required: [x, y, yaw]
+          properties:
+            x: { type: number }
+            y: { type: number }
+            yaw: { type: number }
+        waiting_l1:
+          type: object
+          properties:
+            x: { type: number }
+            y: { type: number }
+            yaw: { type: number }
+        waiting_l2:
+          type: object
+          properties:
+            x: { type: number }
+            y: { type: number }
+            yaw: { type: number }
+
+    MapVersion:
+      type: object
+      required: [map_version, sha256, state]
+      properties:
+        map_version: { type: string }
+        sha256: { type: string }
+        size_bytes: { type: integer }
+        built_at: { type: string, format: date-time }
+        received_at: { type: string, format: date-time }
+        source: { type: string, enum: "[edge_upload, web_upload, imported]" }
+        state: { type: string, enum: "[active, superseded]" }
+        notes: { type: string }
+
+    MapUploadResult:
+      type: object
+      required: [map_version, sha256, deduplicated]
+      properties:
+        map_version: { type: string }
+        sha256: { type: string }
+        size_bytes: { type: integer }
+        deduplicated:
+          type: boolean
+          description: "`true` 表示该 `sha256` 已存在，本次未落新版本（HTTP 200 而非 201/202）"
+        sync:
+          type: object
+          properties:
+            state: { type: string, enum: "[pending, notified, skipped]" }
+            notified_at: { type: "[string, \"null\"]", format: date-time }
+            note: { type: string, description: 如 `warehouse_offline` 时说明为何未通知 }
+
+    Alert:
+      type: object
+      required: [alert_id, warehouse_id, level, code, message, created_at, read]
+      properties:
+        alert_id: { type: string }
+        warehouse_id: { type: string }
+        level: { type: string, enum: "[info, warn, crit]" }
+        code:
+          type: string
+          enum:
+            - EDGE_OFFLINE
+            - EDGE_CREDENTIAL_EXPIRING
+            - REGISTER_CONFLICT
+            - POSE_STALE
+            - MAP_CONFLICT
+            - MAP_SYNC_FAILED
+            - ROBOT_LOW_BATTERY
+            - TASK_DELIVERY_UNKNOWN
+            - TASK_INTERRUPTED
+        message: { type: string }
+        robot_id: { type: "[string, \"null\"]" }
+        task_id: { type: "[string, \"null\"]" }
+        created_at: { type: string, format: date-time }
+        read: { type: boolean }
+
+    Snapshot:
+      type: object
+      required: [warehouse, robots, tasks, map, counts, server_time]
+      properties:
+        warehouse: { $ref: "#/components/schemas/WarehouseSummary" }
+        robots:
+          type: array
+          items: { $ref: "#/components/schemas/RobotSnapshot" }
+        tasks:
+          type: array
+          description: 最近 20 条（含终态），更早的走 `/tasks` 分页
+          items: { $ref: "#/components/schemas/Task" }
+        map:
+          type: object
+          required: [map_version, sha256, sync_state]
+          properties:
+            map_version: { type: "[string, \"null\"]" }
+            sha256: { type: "[string, \"null\"]" }
+            sync_state: { type: string, enum: "[idle, downloading, applied, failed]" }
+        counts:
+          type: object
+          properties:
+            robots_online: { type: integer }
+            tasks_running: { type: integer }
+            alerts_unread: { type: integer }
+        server_time: { type: string, format: date-time }
+
+    EdgeEnrollRequest:
+      type: object
+      required: [warehouse_id, edge_instance_id]
+      properties:
+        warehouse_id: { type: string, pattern: "^[a-z0-9_]+$" }
+        edge_instance_id:
+          type: string
+          description: UUID v4，Edge 首次启动生成并持久化；重装换新值（用于识别"接管"而非"重连"）
+        display_name: { type: string, maxLength: 64 }
+        edge_version: { type: string }
+        capabilities:
+          type: array
+          items: { type: string, enum: "[traffic_gates, charging, power_mode, map_sync]" }
+
+    EdgeEnrollResponse:
+      type: object
+      required: [schema, mqtt, edge_token, topic_prefix, lease_expires_at]
+      properties:
+        schema: { type: string, const: v3.edge.enroll.1 }
+        mqtt:
+          type: object
+          required: [host, port, protocol, tls, username, password]
+          properties:
+            host: { type: string }
+            port: { type: integer }
+            protocol: { type: string, const: mqttv5 }
+            tls: { type: boolean }
+            ca_pem: { type: string, description: 自签场景下发 CA 证书内容；公共 CA 时可省略 }
+            username: { type: string, description: 形如 `wh_01_a3f9c2`（仓库 + 随机后缀） }
+            password: { type: string, description: 明文只在此刻出现一次，Cloud 只存哈希 }
+            keepalive_s: { type: integer, default: 30 }
+            clean_start: { type: boolean, const: false }
+        edge_token:
+          type: string
+          description: 调用其余 `/api/v1/edge/*` 用；与 MQTT 密码分开，便于单独吊销
+        edge_token_expires_at: { type: string, format: date-time }
+        topic_prefix: { type: string, example: warehouse/warehouse_01 }
+        lease_expires_at: { type: string, format: date-time }
+
+    EdgeRenewResponse:
+      type: object
+      required: [mqtt, edge_token, lease_expires_at]
+      properties:
+        mqtt:
+          type: object
+          required: [username, password]
+          properties:
+            username: { type: string }
+            password: { type: string }
+            previous_password_valid_until:
+              type: string
+              format: date-time
+              description: 旧密码宽限截止（默认 24 h），用于重连过渡
+        edge_token: { type: string }
+        edge_token_expires_at: { type: string, format: date-time }
+        lease_expires_at: { type: string, format: date-time }
+
+x-ws-events:
+  transport:
+    url: wss://{cloud_host}/ws/dashboard
+    description: |
+      单条长连接，只用 wss（同源，与 REST 共用 cookie 鉴权）。
+      一个连接同时只订阅一个仓库；切换仓库时发 `subscribe`，服务端回 `subscribed` 并推一次 `snapshot`。
+      断线重连由前端负责（指数退避 1 s → 30 s 封顶），重连后必须重新 `subscribe`。
+  envelope:
+    type: object
+    required: [type]
+    properties:
+      type: { type: string }
+      seq: { type: integer, description: 服务端自增序号，用于发现丢帧 }
+      server_time: { type: string, format: date-time }
+  client_to_server:
+    - type: subscribe
+      payload:
+        type: object
+        required: [warehouse_id]
+        properties:
+          warehouse_id: { type: string }
+    - type: unsubscribe
+      payload:
+        type: object
+        required: [warehouse_id]
+        properties:
+          warehouse_id: { type: string }
+    - type: ping
+      payload: { type: object }
+      description: 25 s 无任何服务端消息时发一次，45 s 仍无则判定断线并重连
+  server_to_client:
+    - type: subscribed
+      payload:
+        type: object
+        required: [warehouse_id]
+        properties:
+          warehouse_id: { type: string }
+    - type: snapshot
+      payload: { $ref: "#/components/schemas/Snapshot" }
+      description: 订阅成功后立即推送一次，之后靠增量事件；收到即整表替换，不做合并
+    - type: robot_delta
+      payload:
+        type: object
+        required: [warehouse_id, robots, sent_at]
+        properties:
+          warehouse_id: { type: string }
+          robots:
+            type: array
+            items: { $ref: "#/components/schemas/RobotSnapshot" }
+          sent_at: { type: string, format: date-time }
+        description: 1 Hz 全量位姿（不是差分）。按 `robot_id` 覆盖现有条目；未出现的 AMR 保持原值
+    - type: task_update
+      payload:
+        type: object
+        required: [warehouse_id, task]
+        properties:
+          warehouse_id: { type: string }
+          task: { $ref: "#/components/schemas/Task" }
+        description: 整条任务替换（不是字段级 patch），前端据此更新进度与状态
+    - type: warehouse_online
+      payload:
+        type: object
+        required: [warehouse]
+        properties:
+          warehouse: { $ref: "#/components/schemas/WarehouseSummary" }
+    - type: warehouse_offline
+      payload:
+        type: object
+        required: [warehouse]
+        properties:
+          warehouse: { $ref: "#/components/schemas/WarehouseSummary" }
+          reason: { type: string, description: 如 `heartbeat_timeout` / `register_expired` }
+    - type: map_syncing
+      payload:
+        type: object
+        required: [warehouse_id, map_version, state]
+        properties:
+          warehouse_id: { type: string }
+          map_version: { type: string }
+          state: { type: string, enum: "[downloading, applied, failed]" }
+          note: { type: string }
+        description: 前端据此显示「地图同步中…」覆盖层并在 `downloading` 期间禁用写操作
+    - type: alert
+      payload:
+        type: object
+        required: [alert]
+        properties:
+          alert: { $ref: "#/components/schemas/Alert" }
+    - type: error
+      payload:
+        type: object
+        required: [code, message]
+        properties:
+          code: { type: string }
+          message: { type: string }
+        description: 如未登录（`UNAUTHORIZED`）、订阅了不存在的仓库（`WAREHOUSE_NOT_FOUND`）
+    - type: pong
+      payload:
+        type: object
+        properties:
+          server_time: { type: string, format: date-time }
