@@ -77,10 +77,10 @@ V3 = 云端（FastAPI）+ 公网 MQTT broker + Web 看板 + **Edge 侧为对接 
 | --- | --- | --- |
 | **M0** | Edge `CloudLink`：enroll + 凭据缓存 + MQTT 5.0 连接 + retained 注册 + 5 s 心跳 + LWT + 1 Hz 聚合推送 + `MapSync` | `EDGE_ALLOW_DIRECT_HTTP=false` 且 Cloud 无法访问 Edge 时，注册/位姿/任务全链路可用 |
 | **M1** | Cloud 核心：Enrollment + Registry + RobotStatusPipeline + TaskCommand + WsHub + Compose（EMQX 5.8.6 + TLS + ACL + 数据卷） | 单房间闭环：注册→在线→位姿→建任务→跑完 |
-| **M2** | Web：仓库选择、地图渲染、AMR 详情、任务表单/列表/详情/取消 | 规格 §9「地图与机器人」「任务」两组验收全过 |
-| **M3** | 告警中心、轨迹、只读链接、诊断包 | 加分项；工期紧张可整批砍掉，不影响 V3 验收 |
+| **M2** | Web：仓库选择、地图渲染、AMR 详情、任务表单/列表/详情/取消 | 规格 §9「地图与机器人」「任务」两组验收全过。前端代码已实现，真实链路联调待 M0/M1 |
+| **M3** | 告警中心、轨迹、只读链接、诊断包 | 加分项；Web 侧展示与交互已实现，服务端告警/诊断接口待实现 |
 
-M0 必须先行：注册与 1 Hz 推送都是 Edge 侧能力，Cloud 再快也没有数据可吃。
+M0/M1 是真实数据联调的前置：注册与 1 Hz 推送都是 Edge 侧能力，Cloud 再快也没有数据可吃。Web 前端可先用演示模式独立验收视觉与交互，不因此改变链路依赖顺序。
 
 ---
 
@@ -181,6 +181,7 @@ V3 只在上层加通道，**不得改动**下列已冻结项：
 | `docs/architecture/roadmap/v4-mobile-manipulation.md` | 接收货箱模型与 `attach/detach`（原 V3 §4 台阶） | 已完成 |
 | `docs/architecture/adr/README.md`、`docs/README.md`、`version-roadmap.md` | 索引与版本表更新 | 已完成 |
 | `docs/assets/prototype/v3-web-prototype.html` | 可交互 Web 原型（内嵌真实地图，静态模拟数据） | 已完成 |
+| `cloud_platform/web/` | Vue 3 + TS 正式 Web 工程：REST/WS 客户端、演示适配层、地图 Canvas、任务与仓库交互、单元测试 | 已完成（待真实 Cloud 联调） |
 | `docs/architecture/system.md` | Cloud 由规划层变为设计完成层；公网/内网边界示意 | 待做（随实现同步） |
 | `docs/development/build-run.md` | Cloud / broker / Web 启动步骤与凭据配置 | 待做（随 M1） |
 | `README.md`、`docs/assets/architecture.svg` | 版本范围与架构图 | 待做（随 M2） |

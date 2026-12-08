@@ -21,8 +21,9 @@
 | Interface Contract | Draft |
 | V2 Traffic Control Chain | Planned（设计已冻结） |
 | V2 Implementation Spec | Planned（设计已冻结） |
-| V3 Cloud & Web Implementation Spec | Planned（设计已冻结） |
-| V3 Cloud REST / WS Contract | Planned（字段已冻结，待实现） |
+| V3 Cloud & Web Implementation Spec | Planned（设计已冻结；Web 前端已按规格实现，Cloud 待实现） |
+| V3 Web Frontend | Partial（`cloud_platform/web/`：页面、演示数据、REST/WS 适配已实现；待 Cloud 联调） |
+| V3 Cloud REST / WS Contract | Partial（字段已冻结，Web 客户端已实现；Cloud 待实现） |
 
 ## 权威需求
 
