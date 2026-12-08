@@ -102,6 +102,19 @@ IDLE -> ACCEPTED -> NAVIGATING_TO_PICKUP -> GRASPING -> TRANSPORTING -> PLACING 
 - Edge 不可用时，AMR 完成当前已获批搬运后不再发起新申请，并把结果写入 `pending_task_reports.json`。
 - 任务进入 `SUCCEEDED` / `CANCELLED` / `INTERRUPTED` 终态后，AMR 导航返回注册时分配的 IDLE 充电点；返航期间机器人状态为 `WORKING`，到达后回到 `IDLE`。
 
+### 3.5 V2 行为树接管后的映射
+
+V2 引入 BehaviorTree.CPP 后，`task_state` 枚举与转移不变（INV-02）。`bt_tree=carry` 时，状态迁移由 BT 节点回调驱动：
+
+| BT 节点 | 触发点 | `task_state` 迁移 |
+| --- | --- | --- |
+| `NavigateToPose(pickup)` 成功 → `Grasp.onStart` | 抓取开始 | `NAVIGATING_TO_PICKUP → GRASPING` |
+| `Grasp` 延时完成 | `transporting` 回调 | `GRASPING → TRANSPORTING` |
+| `NavigateToPose(dropoff)` 成功 → `Place.onStart` | 放置开始 | `TRANSPORTING → PLACING` |
+| `Place` 延时完成 → `Report` | `report` 回调 | `PLACING → CARRY_COMPLETED` |
+
+`nav_leg` 模式仍由 C++ `onNavigationResult()` + 计时器驱动；两种模式对外 `task_state` 序列一致。
+
 ## 4. 事件与动作
 
 ### 4.1 任务级事件来源

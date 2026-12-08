@@ -7,9 +7,9 @@ This document shows the target architecture. V1/V2 boundaries are marked in the 
 ```mermaid
 architecture-beta
 
-    group cloud(cloud)[Cloud Platform (V2)]
-    service cloud_api(server)[Cloud API (V2)] in cloud
-    service cloud_mqtt(server)[MQTT Client (V2)] in cloud
+    group cloud(cloud)[Cloud Platform (V3)]
+    service cloud_api(server)[Cloud API (V3)] in cloud
+    service cloud_mqtt(server)[MQTT Client (V3)] in cloud
 
 
     group cloud_mqtt_infra(cloud)[Cloud MQTT]
@@ -61,6 +61,7 @@ architecture-beta
 ## 状态说明
 
 - V1：Edge Server、Edge MQTT、AMR（`amr_agent`、`amr_behavior_manager`、`amr_navigation`）、Simulation。
-- V2/Planned：Cloud Platform、Cloud MQTT、`amr_power_manager`、内嵌于 `amr_behavior_manager` 的 V2 路权逻辑 `TrafficGate`（不设独立模块）。
+- V2/Implemented：`amr_power_manager`、内嵌于 `amr_behavior_manager` 的 V2 路权逻辑 `TrafficGate`（不设独立模块）。
+- V3/Planned：Cloud Platform、Cloud MQTT、只读 Web 看板。
 
-V1 暂不实现 Cloud Platform，任务通过 Edge 侧任务注入完成闭环。
+V1/V2 任务通过 Edge 侧任务注入完成闭环；V3 增加 Cloud MQTT 任务入口。

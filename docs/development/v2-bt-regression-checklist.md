@@ -55,6 +55,7 @@ return home -> send navigate goal home -> returned to home
 - MQTT 出现 `CARRY_ABORTED`，`task_state=INTERRUPTED`（或 CANCELLED 语义）。
 - 路权 lease 被释放，不残留占用。
 - `NavigationClient::cancelNavigation()` 会额外发一帧 `cmd_vel` 零速（急停兜底）。
+- 取消后约 500ms 自动 `returnToHome()`，机器人回到充电点，不停在途中。
 
 ## 6. 电量
 

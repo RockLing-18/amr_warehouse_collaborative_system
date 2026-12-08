@@ -129,6 +129,8 @@ public:
                     return;
                 m_edge_online = msg->online;
                 RCLCPP_INFO(get_logger(), "edge online=%s", m_edge_online ? "true" : "false");
+                if(m_edge_online)
+                    maybeRequestNextGoods();
             });
 
         auto initial_pose_qos = rclcpp::QoS(rclcpp::KeepLast(1));
@@ -245,8 +247,7 @@ public:
                         }
                         else
                         {
-                            m_task_state = "IDLE";
-                            resetTask();
+                            m_task_state = "ACCEPTED";
                         }
                     }
                     else
@@ -432,6 +433,17 @@ private:
         else
             publishTaskEvent("STATUS", "CANCELLED", {}, "", "TASK_CANCELLED");
         resetTask();
+
+        auto timer = std::make_shared<rclcpp::TimerBase::SharedPtr>();
+        *timer = this->create_wall_timer(
+            std::chrono::milliseconds(500),
+            [this, timer]()
+            {
+                if(*timer)
+                    (*timer)->cancel();
+                returnToHome();
+            });
+        m_one_shot_timers.push_back(*timer);
     }
 
     void handleTaskStateUpdate(const TaskCommand& cmd)
@@ -710,8 +722,7 @@ private:
                 }
                 else
                 {
-                    m_task_state = "IDLE";
-                    resetTask();
+                    m_task_state = "ACCEPTED";
                 }
             });
         m_one_shot_timers.push_back(*timer);

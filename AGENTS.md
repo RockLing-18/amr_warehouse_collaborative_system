@@ -82,5 +82,7 @@
 - Edge 恢复后不自动继续，需人工或上层重新创建任务。
 - Cloud Platform 后续形态尚未确定。
 - `amr_agent` CMake 中的 `amr_common` 依赖已补充。
+- V2 已实现：路权仲裁（`TrafficGate` + Edge lease）、BT v4 + Groot2、电量真实化与自动回充 v1、电量日志、`cmd_vel` 归零兜底。
+- V2 数值参数（`L_pull` / `lease_ttl` / 滞回 / 电量速率）采用调试默认值，生产值转 V3 联调实测。
 
 在相关事项确认前，不得假设实现方式。

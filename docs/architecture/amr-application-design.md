@@ -31,8 +31,9 @@
 
 当前代码：
 
-- Bootstrap 和 MQTT 连接已有骨架。
-- 任务、状态、待补报逻辑尚未接入。
+- Bootstrap、MQTT 连接、注册、地图下发已实现。
+- 任务桥、路权桥、状态桥、待补报（`pending_task_reports.json`）已实现。
+- 电量字段（`battery`/`charging`/`battery_low`）已透传 Edge。
 
 ### 3.2 amr_behavior_manager
 
@@ -48,8 +49,9 @@
 
 当前代码：
 
-- 已有 `NavigationClient` 和 `RobotStatus` 发布骨架。
-- 没有任务状态机和货物申请逻辑。
+- 任务状态机、货物申请、导航编排已实现。
+- V2：`TrafficGate`（路权，内嵌）、BehaviorTree.CPP v4 三棵树（`CarryTree/NavLegTree/HomeTree`）、`amr_power_manager` 联动（`PowerMode`/`BatteryState`）、自动回充 v1。
+- `cmd_vel` 零速兜底、Groot2 可视化（`bt_groot2_port`）。
 
 ### 3.3 amr_navigation
 
