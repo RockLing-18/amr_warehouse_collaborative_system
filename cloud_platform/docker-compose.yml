@@ -1,0 +1,70 @@
+services:
+  emqx:
+    image: emqx/emqx:5.8.6
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8883:8883"
+      - "127.0.0.1:18083:18083"
+    environment:
+      EMQX_DASHBOARD__DEFAULT_USERNAME: "${EMQX_ADMIN_USER:-admin}"
+      EMQX_DASHBOARD__DEFAULT_PASSWORD: "${EMQX_ADMIN_PASSWORD:?set EMQX_ADMIN_PASSWORD}"
+      EMQX_AUTHENTICATION__1__MECHANISM: password_based
+      EMQX_AUTHENTICATION__1__BACKEND: built_in_database
+      EMQX_AUTHENTICATION__1__PASSWORD_HASH_ALGORITHM__NAME: sha256
+      EMQX_AUTHORIZATION__1__TYPE: built_in_database
+      EMQX_AUTHORIZATION__1__ENABLE: "true"
+      EMQX_AUTHORIZATION__NO_MATCH: deny
+      EMQX_LISTENERS__SSL__DEFAULT__ENABLE: "true"
+      EMQX_LISTENERS__SSL__DEFAULT__BIND: "0.0.0.0:8883"
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__CERTFILE: /opt/emqx/etc/certs/server.crt
+      EMQX_LISTENERS__SSL__DEFAULT__SSL_OPTIONS__KEYFILE: /opt/emqx/etc/certs/server.key
+      EMQX_LISTENERS__TCP__DEFAULT__ENABLE: "false"
+      EMQX_MQTT__MAX_PUBLISH_RATE: "50"
+      EMQX_MQTT__MAX_QUEUED_MESSAGES: "1000"
+      EMQX_RETAINER__STORAGE_TYPE: disc
+    volumes:
+      - emqx_data:/opt/emqx/data
+      - emqx_log:/opt/emqx/log
+      - ./deploy/certs:/opt/emqx/etc/certs:ro
+    networks: [cloud]
+
+  cloud:
+    build:
+      context: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:9000:9000"
+    environment:
+      CLOUD_ENVIRONMENT: production
+      CLOUD_DB_URL: sqlite:////data/cloud.db
+      CLOUD_DATA_DIR: /data
+      CLOUD_WEB_DIST: /app/web/dist
+      CLOUD_CORS_ORIGINS: '["https://${PUBLIC_HOST:?set PUBLIC_HOST}"]'
+      CLOUD_ADMIN_USERNAME: "${CLOUD_ADMIN_USERNAME:-admin}"
+      CLOUD_ADMIN_PASSWORD_HASH: "${CLOUD_ADMIN_PASSWORD_HASH:?generate with init_secrets.py}"
+      CLOUD_SESSION_SECRET: "${CLOUD_SESSION_SECRET:?generate with init_secrets.py}"
+      CLOUD_SECURE_COOKIES: "true"
+      CLOUD_MQTT_HOST: emqx
+      CLOUD_MQTT_PORT: "8883"
+      CLOUD_MQTT_TLS: "true"
+      CLOUD_MQTT_CA_FILE: /opt/emqx/etc/certs/ca.crt
+      CLOUD_MQTT_USERNAME: cloud
+      CLOUD_MQTT_PASSWORD: "${CLOUD_MQTT_PASSWORD:?set CLOUD_MQTT_PASSWORD}"
+      CLOUD_PUBLIC_MQTT_HOST: "${PUBLIC_HOST:?set PUBLIC_HOST}"
+      CLOUD_EMQX_API_URL: http://emqx:18083
+      CLOUD_EMQX_API_USER: "${EMQX_ADMIN_USER:-admin}"
+      CLOUD_EMQX_API_PASSWORD: "${EMQX_ADMIN_PASSWORD:?set EMQX_ADMIN_PASSWORD}"
+      CLOUD_DEV_MOCK: "false"
+    volumes:
+      - cloud_data:/data
+      - ./deploy/certs:/opt/emqx/etc/certs:ro
+    depends_on: [emqx]
+    networks: [cloud]
+
+volumes:
+  emqx_data:
+  emqx_log:
+  cloud_data:
+
+networks:
+  cloud:

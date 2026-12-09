@@ -1,6 +1,6 @@
 # V3 云端与 Web · 需求基线与实现规格
 
-**Status:** Planned（设计已冻结，代码未实现）
+**Status:** Partial（2026-12-08：Web 与 Cloud server 已实现并通过自动化测试；Edge CloudLink、真实 EMQX/Edge 联调仍待完成）
 **所属路线图:** [`../version-roadmap.md`](../version-roadmap.md)
 **版本任务书:** [`v3-cloud-web.md`](v3-cloud-web.md)
 **架构决策:** [`../adr/0004-cloud-public-deployment-and-edge-outbound.md`](../adr/0004-cloud-public-deployment-and-edge-outbound.md)
@@ -1360,6 +1360,14 @@ Alembic 迁移同一套脚本。**切之前要处理的 4 个方言差异**（�
 ---
 
 ## 11. 实施顺序
+
+### 11.0 当前实现状态（2026-12-08）
+
+- **Implemented（Web）**：仓库上下文、Canvas 地图、AMR 插值与轨迹、任务表单/详情/取消、地图版本上传/回滚、告警与单条 WS；`npm run build`、7 项 Vitest 通过。
+- **Implemented（Cloud server）**：`cloud_platform/server/` 已实现 REST/WS、Argon2 管理员口令、HttpOnly cookie + CSRF、只读分享链接、SQLite WAL/MySQL DSN、MQTT 5.0 持久会话与 600 s 本地 outbox、仓库注册/冲突/心跳超时、1 Hz 位姿快照与 5 s 降频落库、300 点内存轨迹、任务幂等/审计/30 s 未受理告警、地图 zip 校验/PGM→PNG/overlay/版本管理、Edge enroll/renew 与 EMQX 内置库 ACL 下发。13 项 pytest 与真实进程健康检查/SPA 检查通过。
+- **部署边界**：Compose 只绑定回环地址，公网入口须由 Caddy/Nginx 终止 HTTPS；`deploy/certs/` 需放置服务器证书；先用 `deploy/bootstrap_broker.py` 创建 Cloud MQTT 账号，再用 `scripts/manage.py enroll-token` 发放 Edge 注册令牌。Cloud outbox 仅在 Cloud 进程存活期间有效，不承诺 Cloud 重启后的任务持久投递；旧 MQTT 密码保留 24 h 后由维护任务删除。
+- **未验证**：尚未连接真实 EMQX 5.8.6 与 Edge 做端到端联调； enroll 的 EMQX 管理接口格式按官方 API 编写，需在联调环境复核版本差异与证书域名。
+- **明确未实现**：Edge 侧 CloudLink/MapSync、1 Hz 聚合上报、生产证书自动签发、MySQL 实例实跑、Cloud 重启后的持久 outbox。
 
 分批交付，顺序不能倒：**M0 全部是 Edge 出站能力，不做完 Cloud 没有任何数据可吃**。
 
