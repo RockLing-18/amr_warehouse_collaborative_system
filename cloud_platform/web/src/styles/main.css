@@ -20,8 +20,11 @@ button { font: inherit; }
 .sep { width: 1px; height: 24px; background: var(--border); }
 .warehouse-switch { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); background: var(--surface-2); border-radius: 8px; padding: 6px 11px; cursor: pointer; color: var(--text); }
 .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); display: inline-block; flex: none; }
-.status-dot.online { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
-.status-dot.offline { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+.status-dot.online, .status-dot.idle { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
+.status-dot.offline, .status-dot.error { background: var(--err); box-shadow: 0 0 0 3px var(--err-soft); }
+.status-dot.busy { background: var(--primary); box-shadow: 0 0 0 3px var(--primary-soft); }
+.status-dot.charging { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
+.status-dot.stale { background: var(--faint); }
 .header-spacer { flex: 1; }
 .header-chip { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 7px; padding: 5px 9px; white-space: nowrap; }
 .header-chip b { color: var(--text); font-weight: 550; }
@@ -52,16 +55,38 @@ button { font: inherit; }
 .robot-item:hover { background: var(--surface-2); }
 .robot-item.selected { background: var(--primary-soft); border-color: #c8daff; }
 .robot-name { font-weight: 600; font-size: 12px; }
-.robot-state { font-size: 11px; color: var(--muted); }
-.robot-battery { margin-left: auto; width: 52px; text-align: right; color: var(--muted); font-size: 11px; }
-.battery-track { height: 4px; background: #edf0f5; border-radius: 3px; overflow: hidden; margin-top: 4px; }
+.robot-main { flex: 1; min-width: 0; }
+.state-chip { display: inline-flex; align-items: center; border-radius: 5px; padding: 1px 7px; font-size: 10px; font-weight: 500; line-height: 1.6; white-space: nowrap; background: #f0f2f6; color: var(--muted); border: 1px solid transparent; }
+.state-chip.idle { color: #15803d; background: var(--ok-soft); border-color: #cdeed9; }
+.state-chip.busy { color: #2058c9; background: var(--primary-soft); border-color: #c8daff; }
+.state-chip.charging { color: #a35b06; background: var(--warn-soft); border-color: #f3dfb9; }
+.state-chip.error { color: #b91c1c; background: var(--err-soft); border-color: #f7cccc; }
+.state-chip.stale { color: var(--muted); background: #f0f2f6; border-color: var(--border); }
+.state-legend { display: flex; flex-wrap: wrap; gap: 10px; padding: 7px 12px 9px; border-bottom: 1px solid var(--border); font-size: 10px; color: var(--muted); }
+.state-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.state-legend .status-dot { width: 7px; height: 7px; box-shadow: none; }
+.robot-alert { display: inline-grid; place-items: center; width: 14px; height: 14px; margin-left: 5px; border-radius: 50%; font-size: 10px; font-weight: 700; color: #fff; background: var(--warn); cursor: pointer; vertical-align: middle; }
+.robot-alert.crit { background: var(--err); }
+.robot-alert.info { background: var(--primary); }
+.robot-battery { margin-left: auto; width: 56px; text-align: right; color: var(--muted); font-size: 11px; }
+.robot-battery.mid { color: #925d0a; }
+.robot-battery.low { color: var(--err); font-weight: 600; }
+/* 电池图标 + 数字同一行：图标自身按电量填充，不再另加横条，避免同一信息重复三遍。 */
+.battery-value { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.battery-value b { font-variant-numeric: tabular-nums; font-weight: 600; }
+/* 机器人列表已不再使用横条；以下规则现在只服务任务表格进度条（.progress）。
+   必须 display:block —— 早期父级是 <span>(inline) 时 height/margin/overflow 全部失效。 */
+.battery-track { display: block; height: 5px; background: #edf0f5; border-radius: 3px; overflow: hidden; margin-top: 4px; }
 .battery-fill { display: block; height: 100%; background: var(--ok); border-radius: 3px; }
-.battery-fill.mid { background: var(--warn); }
-.battery-fill.low { background: var(--err); }
 .detail-body { padding: 14px; }
-.battery-ring { width: 76px; height: 76px; margin: 2px auto 12px; border-radius: 50%; display: grid; place-items: center; position: relative; }
+.battery-block { text-align: center; }
+.battery-ring { width: 76px; height: 76px; margin: 2px auto 6px; border-radius: 50%; display: grid; place-items: center; position: relative; }
 .battery-ring::before { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--surface); }
 .battery-ring strong { position: relative; font-size: 18px; }
+/* 圆环下方的文字标签：与同卡片里的「任务进度 100%」明确区分。 */
+.battery-caption { display: inline-block; margin-bottom: 10px; padding: 2px 10px; border-radius: 20px; background: var(--surface-2); color: var(--muted); font-size: 11px; }
+.battery-caption.mid { color: #925d0a; background: var(--warn-soft); }
+.battery-caption.low { color: var(--err); background: var(--err-soft); }
 .kv { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px dashed var(--border); font-size: 12px; }
 .kv:last-child { border-bottom: 0; }
 .kv span { color: var(--muted); }
@@ -123,3 +148,16 @@ button { font: inherit; }
 @media (max-width: 1180px) { .header-chip.optional { display: none; } .dashboard { grid-template-columns: minmax(0,1fr) 280px; } .map-canvas { height: 460px; } }
 @media (max-width: 960px) { .dashboard { grid-template-columns: 1fr; } .side-column { display: grid; grid-template-columns: 1fr 1fr; } .side-column .health-card { grid-column: 1 / -1; } .header-chip { display: none; } .warehouse-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .app-header { padding: 0 12px; gap: 9px; } .brand > span:last-child, .header-user > span, .sep { display: none; } .dashboard { padding: 8px; } .side-column { display: flex; } .map-canvas { height: 390px; } .layer-button { padding: 3px 6px; } .warehouse-grid { grid-template-columns: 1fr; } .task-table { font-size: 11px; } .task-table th, .task-table td { padding: 7px; } }
+
+/* 桌面（>960px）：只做一件事——两列等高，让「任务」卡片底边与「健康条」卡片底边齐平。
+   grid 默认 align-items:stretch 会把较矮的一列拉到行高；再让每列第一个可伸缩卡片
+   吃掉剩余高度，最后一个卡片自然贴底。不固定视口高度、不改地图尺寸、不截断内容。
+   小屏（<=960px）仍走上面的单列响应式布局。 */
+@media (min-width: 961px) {
+  .dashboard { align-items: stretch; }
+  .card-header, .task-note, .state-legend { flex: none; }
+  .main-column > .card:last-child { flex: 1; display: flex; flex-direction: column; }
+  .side-column > .card:first-child { flex: 1; display: flex; flex-direction: column; }
+  .task-scroll { flex: 1; min-height: 0; overflow: auto; }
+  .robot-list { flex: 1; min-height: 0; overflow-y: auto; }
+}

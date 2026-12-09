@@ -24,6 +24,7 @@
 #include "service/idle_point_allocator.h"
 
 #include "communication/amr_communication.h"
+#include "cloud/cloud_link.h"
 
 namespace edge_server
 {
@@ -217,8 +218,40 @@ bool EdgeServerApp::init(const std::string& cfgPath)
         m_serviceContext->getTaskService());
     m_httpServer->start(config.http.host, config.http.port);
 
+    // ---------------- V3：Edge -> Cloud 公网链路（整段可选） ----------------
+    // cloud.enable=false 时完全不创建 CloudLink，V1/V2 的本地链路行为一字不改。
+    // 即使 enable=true，enroll/CONNECT 失败也只在后台退避重试，不影响本地任务。
+    if(config.cloud.enable)
+    {
+        m_cloudLink = std::make_shared<cloud::CloudLink>(
+            config.cloud, config.warehouse.id, m_serviceContext, m_robotManager);
+
+        std::weak_ptr<cloud::CloudLink> cloudWeak = m_cloudLink;
+        m_serviceContext->getTaskService()->setStateChangeCallback(
+            [cloudWeak](const std::string& task_id)
+            {
+                auto link = cloudWeak.lock();
+                if(link) link->reportTaskState(task_id);
+            });
+
+        m_cloudLink->start();
+        LOG_INFO("cloud link enabled, warehouse={}", config.warehouse.id);
+    }
+    else
+    {
+        LOG_INFO("cloud link disabled (cloud.enable=false)");
+    }
+
     LOG_INFO("edge server start");
     return true;
+}
+
+void EdgeServerApp::shutdown()
+{
+    if(m_cloudLink)
+    {
+        m_cloudLink->shutdown();
+    }
 }
 
 void EdgeServerApp::checkAmrHeartbeat()

@@ -1,6 +1,6 @@
 # V3 云端平台与 Web 看板 · 版本任务书
 
-**Status:** Planned（设计已冻结，代码未实现）
+**Status:** Partial（设计已冻结；Web / Cloud server / Edge `CloudLink` 代码均已实现，端到端联调待完成。逐项实现状态以实现规格 §11.0 为准）
 **所属路线图:** [`../version-roadmap.md`](../version-roadmap.md)
 **详细规格:** [`v3-cloud-web-implementation-spec.md`](v3-cloud-web-implementation-spec.md) ← **实现者从这份开始读**
 **架构决策:** [`../adr/0004-cloud-public-deployment-and-edge-outbound.md`](../adr/0004-cloud-public-deployment-and-edge-outbound.md)

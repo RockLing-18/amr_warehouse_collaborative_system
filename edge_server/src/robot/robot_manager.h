@@ -53,6 +53,10 @@ public:
     // 获取所有机器人 推送给仿真管理服务
     std::vector<RobotInstanceInfo> getRobotList();
 
+    // V3：一次加锁取全量运行态快照，供 CloudLink 1 Hz 聚合上报。
+    // 与 getRobotList() 的区别是带状态/电量/位姿，且不包含 AMR 内部实现细节。
+    std::vector<RobotStatusSnapshot> getAllStatusSnapshots();
+
     // 初始点位分配器（IDLE 充电点）
     using PoseAllocator = std::function<bool(Pose2D&)>;
     void setPoseAllocator(PoseAllocator allocator);

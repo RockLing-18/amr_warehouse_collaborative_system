@@ -14,6 +14,9 @@ class MqttClient : public virtual mqtt::callback
 {
 public:
     using MessageCallback = std::function<void(const std::string& topic, const std::string& payload)>;
+    // connected=true 也会在 Paho 自动重连成功时触发，CloudLink 靠它重发
+    // retained register 并立刻补一帧全量位姿。
+    using ConnectionCallback = std::function<void(bool connected, const std::string& cause)>;
 
 public:
     MqttClient();
@@ -29,8 +32,10 @@ public:
     bool publish(const std::string& topic, const std::string& payload, int qos = 1,
                  bool retain = false, int message_expiry_s = 0);
     void setMessageCallback(MessageCallback cb);
+    void setConnectionCallback(ConnectionCallback cb);
     void setSubscribe(const std::string& topic, int qos = 1);  // 仅设置,不立马生效, 连接成功后生效
     bool isV5() const { return m_mqttVersion == 5; }
+    bool isConnected() const;
 
 private:
     void connected(const std::string& cause) override;
@@ -45,6 +50,8 @@ private:
     std::unique_ptr<mqtt::async_client> m_client;
     mqtt::connect_options m_options;
     MessageCallback m_callback;
+    ConnectionCallback m_connectionCallback;
+    bool m_publishOnlineOnConnect{true};
     std::string m_url;
     int m_mqttVersion{3};
     MqttMessage m_will;

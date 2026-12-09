@@ -46,6 +46,9 @@ mqtt:
   will_delay_s: 0
   # 仅 v5 生效：publish 的 message_expiry_interval（秒）。0 表示不过期。
   message_expiry_s: 0
+  # 连接成功后往 LWT topic 补发 online。本地链路需要；Cloud 链路内部强制关闭
+  # （register 是 retained，必须由 CloudLink 发完整 payload）。
+  publish_online_on_connect: true
 
 robot:
   list_period_ms: 20000
@@ -64,15 +67,29 @@ log:
 #           3) enroll_token 用完即可从环境变量撤掉。
 # ============================================================================
 cloud:
-  enable: false
+  enable: false                      # 默认关闭；设为 true 才会创建第二条 MQTT 连接
   api_base: "https://cloud.example.com"
-  # 支持 ${VAR} 注入；为空时只有在 credential_file 已有有效凭据时才能启动公网链路
+  # 支持 ${VAR} 注入；为空时只有在 credential_file 已有有效凭据时才能启动公网链路。
+  # 凭据轮换后若需重新 enroll，运维要重新发放此 token 并重启 Edge。
   enroll_token: "${CLOUD_ENROLL_TOKEN}"
   credential_file: "/opt/amr/data/edge_credentials.json"
-  tls_enable: true
-  ca_file: ""
+  # 留空则由 CredentialStore 生成 UUID 并持久化到 credential_file，重启不变。
+  edge_instance_id: ""
+  display_name: ""
+  edge_version: "3.0.0"
+  data_dir: "/opt/amr/data"          # .incoming 临时下载目录的根
+  tls_enable: true                   # 是否校验证书；仅本机自签调试可设 false，连接仍走 TLS
+  ca_file: ""                        # 为空用系统 CA；自签/私有 CA 时填 bundle 路径
   http_timeout_s: 10
-  enroll_retry_s: 30
+  enroll_retry_s: 30                 # 兼容保留；实际 CONNECT 退避用 connect_retry_s
+  connect_retry_s: 10                # 失败退避 10s → 300s 封顶
   heartbeat_interval_s: 5
-  pose_push_interval_ms: 1000
+  pose_push_interval_ms: 1000        # 1 Hz 全量聚合，不是增量
   register_retry_s: 10
+  register_refresh_s: 60             # 定期刷新 retained register 的 sent_at
+  # ---- MQTT 5.0 会话参数（公网链路不可降级到 3.1.1）----
+  mqtt_keepalive_s: 30
+  session_expiry_s: 300
+  will_delay_s: 5                    # LWT 延迟，网络闪断不误报离线
+  renew_lead_days: 7                 # lease 到期前 7 天自动 renew
+  map_debounce_s: 5                  # 本地地图文件变化去抖

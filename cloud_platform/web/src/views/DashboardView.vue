@@ -4,13 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Bell, Connection, Document, Histogram, Refresh, Upload } from '@element-plus/icons-vue'
 import MapCanvas from '../components/MapCanvas.vue'
+import BatteryIcon from '../components/BatteryIcon.vue'
 import TaskFormDialog from '../components/TaskFormDialog.vue'
 import WarehouseDialog from '../components/WarehouseDialog.vue'
 import MapManagerDialog from '../components/MapManagerDialog.vue'
 import AlertDrawer from '../components/AlertDrawer.vue'
 import { useAuthStore } from '../stores/auth'
 import { useDashboardStore } from '../stores/dashboard'
-import type { RobotSnapshot, Task, Trajectory } from '../types/models'
+import type { Alert, RobotSnapshot, Task, Trajectory } from '../types/models'
 import { isTerminal, needsCancelConfirmation } from '../utils/task'
 
 const auth = useAuthStore()
@@ -54,6 +55,25 @@ function taskClass(task: Task): string {
 }
 function batteryClass(battery: number): string { return battery < 20 ? 'low' : battery < 40 ? 'mid' : '' }
 function batteryColor(battery: number): string { return battery < 20 ? 'var(--err)' : battery < 40 ? 'var(--warn)' : 'var(--ok)' }
+// 圆点/状态文字表达「机器人状态」，与「数据是否新鲜」分开：过期统一置灰。
+function robotTone(robot: RobotSnapshot): string {
+  if (robot.stale) return 'stale'
+  if (['ERROR', 'INTERRUPTED'].includes(robot.state)) return 'error'
+  if (robot.is_charging || ['CHARGING', 'CHARGED'].includes(robot.state)) return 'charging'
+  if (robot.state === 'IDLE') return 'idle'
+  return 'busy'
+}
+// 与告警中心联动：按 robot_id 聚合未读告警，crit 优先于 warn。
+const robotAlerts = computed(() => {
+  const byRobot = new Map<string, Alert>()
+  for (const alert of dashboard.alerts) {
+    if (alert.read || !alert.robot_id) continue
+    const prev = byRobot.get(alert.robot_id)
+    if (!prev || (alert.level === 'crit' && prev.level !== 'crit')) byRobot.set(alert.robot_id, alert)
+  }
+  return byRobot
+})
+function alertFor(robot: RobotSnapshot): Alert | undefined { return robotAlerts.value.get(robot.robot_id) }
 function goodsText(task: Task): string { return task.goods.map((item) => `${item.goods_name ?? item.goods_id} × ${item.quantity}`).join('、') }
 function formatTime(value?: string | null): string { return value ? new Date(value).toLocaleTimeString('zh-CN', { hour12: false }) : '—' }
 function relativeAge(ms?: number): string { return ms === undefined ? '—' : `${(ms / 1000).toFixed(1)} s 前` }
@@ -168,7 +188,7 @@ onBeforeUnmount(() => dashboard.stop())
             <el-button v-if="auth.canWrite" size="small" :icon="Upload" @click="createShare" :loading="shareLoading">只读分享</el-button>
             <el-button type="primary" size="small" :disabled="dashboard.writesBlocked" @click="taskDialog = true">+ 新建任务</el-button>
           </div>
-          <div style="overflow-x:auto">
+          <div class="task-scroll">
             <table class="task-table">
               <thead><tr><th>任务 ID</th><th>类型</th><th>参与 AMR</th><th>货物</th><th>进度</th><th>状态</th><th>操作</th></tr></thead>
               <tbody>
@@ -192,12 +212,29 @@ onBeforeUnmount(() => dashboard.stop())
 
       <aside class="side-column">
         <section class="card">
-          <div class="card-header"><h2>机器人</h2><span class="sub">{{ robotCountLabel }}</span><div class="spacer" /><span class="sub">1 Hz</span></div>
+          <div class="card-header"><h2>机器人</h2><span class="sub">{{ robotCountLabel }}</span><div class="spacer" /><span class="sub" title="最旧一帧位姿的数据龄见顶部「位姿」">剩余电量</span></div>
+          <div class="state-legend">
+            <span><i class="status-dot idle" />空闲</span>
+            <span><i class="status-dot busy" />任务中</span>
+            <span><i class="status-dot charging" />充电中</span>
+            <span><i class="status-dot error" />异常</span>
+            <span><i class="status-dot stale" />数据过期</span>
+          </div>
           <div class="robot-list">
             <button v-for="robot in dashboard.robots" :key="robot.robot_id" class="robot-item" :class="{ selected: robot.robot_id === dashboard.selectedRobotId }" @click="selectRobot(robot.robot_id)">
-              <span class="status-dot" :class="{ online: !robot.stale }" />
-              <span><span class="robot-name">{{ robot.robot_id }}</span><br /><span class="robot-state">{{ robotState(robot) }}{{ robot.stale ? ' · 数据过期' : '' }}</span></span>
-              <span class="robot-battery">{{ Math.round(robot.battery) }}%<span class="battery-track"><i class="battery-fill" :class="batteryClass(robot.battery)" :style="{ width: `${robot.battery}%` }" /></span></span>
+              <span class="status-dot" :class="robotTone(robot)" />
+              <span class="robot-main">
+                <span class="robot-name">{{ robot.robot_id }}</span>
+                <span v-if="alertFor(robot)" class="robot-alert" :class="alertFor(robot)?.level" :title="alertFor(robot)?.message" @click.stop="alertDrawer = true">!</span>
+                <br />
+                <span class="state-chip" :class="robotTone(robot)">{{ robotState(robot) }}{{ robot.stale ? ' · 数据过期' : '' }}</span>
+              </span>
+              <span class="robot-battery" :class="batteryClass(robot.battery)" :title="`剩余电量 ${Math.round(robot.battery)}%${robot.is_charging ? ' · 充电中' : ''}`" :aria-label="`剩余电量 ${Math.round(robot.battery)}%${robot.is_charging ? '，充电中' : ''}`">
+                <span class="battery-value">
+                  <BatteryIcon :level="robot.battery" :charging="robot.is_charging" :size="15" />
+                  <b>{{ Math.round(robot.battery) }}%</b>
+                </span>
+              </span>
             </button>
             <div v-if="!dashboard.robots.length" class="empty-state">暂无机器人</div>
           </div>
@@ -206,7 +243,10 @@ onBeforeUnmount(() => dashboard.stop())
         <section class="card">
           <div class="card-header"><h2>AMR 详情</h2><div class="spacer" /><el-button size="small" :icon="Histogram" :disabled="!selectedRobot" @click="toggleTrajectory">{{ showTrajectory ? '隐藏轨迹' : '显示轨迹' }}</el-button></div>
           <div v-if="selectedRobot" class="detail-body">
-            <div class="battery-ring" :style="{ background: `conic-gradient(${batteryColor(selectedRobot.battery)} 0 ${selectedRobot.battery}%, #e9edf3 ${selectedRobot.battery}% 100%)` }"><strong>{{ Math.round(selectedRobot.battery) }}%</strong></div>
+            <div class="battery-block">
+              <div class="battery-ring" :style="{ background: `conic-gradient(${batteryColor(selectedRobot.battery)} 0 ${selectedRobot.battery}%, #e9edf3 ${selectedRobot.battery}% 100%)` }"><strong>{{ Math.round(selectedRobot.battery) }}%</strong></div>
+              <div class="battery-caption" :class="batteryClass(selectedRobot.battery)">剩余电量<span v-if="selectedRobot.is_charging"> · 充电中</span></div>
+            </div>
             <div class="kv"><span>状态</span><b>{{ robotState(selectedRobot) }}</b></div>
             <div class="kv"><span>世界坐标</span><b>{{ selectedRobot.x.toFixed(2) }}, {{ selectedRobot.y.toFixed(2) }} m</b></div>
             <div class="kv"><span>朝向</span><b>{{ (selectedRobot.yaw * 180 / Math.PI).toFixed(1) }}°</b></div>

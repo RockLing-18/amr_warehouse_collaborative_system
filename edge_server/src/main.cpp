@@ -39,5 +39,7 @@ int main(int argc,char** argv)
         std::this_thread::sleep_for( std::chrono::seconds(1));
     }
 
+    // 优雅停机：先让 Cloud 侧立刻看到 offline，再让各组件析构。
+    app.shutdown();
     return 0;
 }

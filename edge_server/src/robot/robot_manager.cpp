@@ -182,4 +182,28 @@ std::vector<RobotInstanceInfo> RobotManager::getRobotList()
     return vRobot;
 }
 
+std::vector<RobotStatusSnapshot> RobotManager::getAllStatusSnapshots()
+{
+    std::vector<RobotStatusSnapshot> snapshots;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    snapshots.reserve(m_robots.size());
+    for(const auto& item : m_robots)
+    {
+        const RobotBaseInfo base = item.second.getBaseInfo();
+        const RobotRunningStatus status = item.second.getRunningStatus();
+        RobotStatusSnapshot s;
+        s.robot_id = base.robot_id;
+        s.instance_id = base.instance_id;
+        s.state = status.state;
+        s.online = status.online;
+        s.battery = status.battery;
+        s.charging = status.charging;
+        s.pose = status.pose;
+        s.task_id = status.task_id;
+        s.timestamp = status.timestamp;
+        snapshots.push_back(std::move(s));
+    }
+    return snapshots;
+}
+
 }

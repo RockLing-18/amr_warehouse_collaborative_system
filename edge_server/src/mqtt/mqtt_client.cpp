@@ -60,6 +60,7 @@ bool MqttClient::init(const MqttCfg& cfg)
         }
 
         m_url = cfg.url;
+        m_publishOnlineOnConnect = cfg.publish_online_on_connect;
         m_willEnable = cfg.will_msg_enable;
         if(cfg.will_msg_enable)
         {
@@ -256,6 +257,16 @@ void MqttClient::setMessageCallback(MessageCallback cb)
     m_callback = cb;
 }
 
+void MqttClient::setConnectionCallback(ConnectionCallback cb)
+{
+    m_connectionCallback = cb;
+}
+
+bool MqttClient::isConnected() const
+{
+    return m_client && m_client->is_connected();
+}
+
 void MqttClient::setSubscribe(const std::string& topic, int qos)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -267,7 +278,7 @@ void MqttClient::connected(const std::string& cause)
 {
     LOG_INFO("mqtt connected success, cause:{}", cause);
 
-    if(m_willEnable)
+    if(m_willEnable && m_publishOnlineOnConnect)
     {
         std::string sPayload = R"({{"status":"online","timestamp":{}}})";
         sPayload = fmt::format(sPayload, utils::getCurrentTimeMs());
@@ -276,6 +287,8 @@ void MqttClient::connected(const std::string& cause)
 
     // 恢复订阅
     restoreSubscriptions();
+
+    if(m_connectionCallback) m_connectionCallback(true, cause);
 }
 
 void MqttClient::message_arrived(mqtt::const_message_ptr msg)
@@ -297,6 +310,7 @@ void MqttClient::delivery_complete(mqtt::delivery_token_ptr tok)
 void MqttClient::connection_lost(const std::string& cause)
 {
     LOG_WARN("mqtt connection lost:{}", cause);
+    if(m_connectionCallback) m_connectionCallback(false, cause);
 }
 
 void MqttClient::restoreSubscriptions()

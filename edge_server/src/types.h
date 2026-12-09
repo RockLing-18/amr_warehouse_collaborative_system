@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -70,6 +71,11 @@ struct MqttCfg
     int will_delay_s{0};
     // 仅 v5 生效：publish 的 message_expiry_interval（秒），0 表示不过期。
     int message_expiry_s{0};
+    // connected() 回调里是否往 LWT topic 补发一条 online。
+    // 本地链路（edge_server/status）需要；Cloud 链路必须关掉——register 是 retained
+    // 消息，由 CloudLink 发完整 payload，补发一条 {"status":"online"} 会覆盖注册表，
+    // 而且缺少 warehouse_id 会被 Cloud 的 topic/payload 一致性校验直接丢弃。
+    bool publish_online_on_connect{true};
 };
 
 // Edge -> Cloud 连接配置（V3）。本地 broker 的配置仍在 MqttCfg / yaml 的 mqtt 段，
@@ -80,7 +86,10 @@ struct CloudCfg
     std::string api_base;          // 例如 https://cloud.example.com
     std::string enroll_token;      // 支持 ${ENV} 注入；仅首次 enroll 用
     std::string credential_file;   // enroll 结果缓存（0600），含 mqtt 凭据与 edge_token
-    std::string ca_file;           // Cloud broker 的 CA，启用 TLS 时必填
+    std::string ca_file;           // HTTPS/MQTTS 的 CA bundle；为空用系统 CA
+    // 是否校验服务端证书（默认 true = 生产）。它不改变 scheme：api_base=https 时
+    // 仍然是 TLS 连接；设为 false 只用于本机自签证书调试。MQTT 是否走 TLS 由
+    // enroll 响应的 mqtt.tls 决定，Edge 不自行降级。
     bool tls_enable{true};
 
     int http_timeout_s{10};        // 单次 HTTPS 超时
@@ -88,6 +97,19 @@ struct CloudCfg
     int heartbeat_interval_s{5};   // 心跳周期
     int pose_push_interval_ms{1000};  // 位姿聚合推送周期（1 Hz）
     int register_retry_s{10};      // register 未收到 ack 时的重发间隔
+
+    // ---- 以下为 V3 实现补充项，全部有缺省值，旧配置无需改动 ----
+    std::string edge_instance_id;   // 可留空：由 CredentialStore 生成并持久化，重启不变
+    std::string display_name;       // 留空则用 warehouse_id
+    std::string edge_version{"3.0.0"};
+    std::string data_dir{"/opt/amr/data"};  // .incoming / .previous 等临时目录的根
+    int mqtt_keepalive_s{30};
+    int session_expiry_s{300};      // Edge 侧持久会话（Cloud 侧 3600）
+    int will_delay_s{5};            // LWT 延迟，避免闪断误报离线
+    int renew_lead_days{7};         // lease 到期前 N 天触发 renew
+    int map_debounce_s{5};          // 本地地图文件变化去抖
+    int connect_retry_s{10};        // CONNECT 失败后的基础退避
+    int register_refresh_s{60};     // retained register 定期刷新 sent_at
 };
 
 struct HttpCfg
@@ -151,6 +173,21 @@ struct RobotRunningStatus
     bool battery_low;
     Pose2D pose;
     std::string task_id;
+};
+
+// 1 Hz 全量聚合用的只读快照。一次加锁取全部，避免 N 台车各锁一次，
+// 也避免把 RobotEntity 内部结构暴露给 cloud/ 模块。
+struct RobotStatusSnapshot
+{
+    std::string robot_id;
+    std::string instance_id;
+    RobotState state{RobotState::OFFLINE};
+    bool online{false};
+    double battery{0.0};
+    bool charging{false};
+    Pose2D pose{};
+    std::string task_id;
+    uint64_t timestamp{0};
 };
 
 struct RobotInstanceInfo

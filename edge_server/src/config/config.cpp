@@ -91,6 +91,19 @@ bool ConfigManager::load(const std::string& file)
         m_config.cloud.heartbeat_interval_s = cloudNode["heartbeat_interval_s"].as<int>(5);
         m_config.cloud.pose_push_interval_ms = cloudNode["pose_push_interval_ms"].as<int>(1000);
         m_config.cloud.register_retry_s = cloudNode["register_retry_s"].as<int>(10);
+        m_config.cloud.edge_instance_id = cloudNode["edge_instance_id"].as<std::string>("");
+        m_config.cloud.display_name = cloudNode["display_name"].as<std::string>("");
+        m_config.cloud.edge_version = cloudNode["edge_version"].as<std::string>("3.0.0");
+        m_config.cloud.data_dir = cloudNode["data_dir"].as<std::string>("/opt/amr/data");
+        m_config.cloud.mqtt_keepalive_s = cloudNode["mqtt_keepalive_s"].as<int>(30);
+        m_config.cloud.session_expiry_s = cloudNode["session_expiry_s"].as<int>(300);
+        m_config.cloud.will_delay_s = cloudNode["will_delay_s"].as<int>(5);
+        m_config.cloud.renew_lead_days = cloudNode["renew_lead_days"].as<int>(7);
+        m_config.cloud.map_debounce_s = cloudNode["map_debounce_s"].as<int>(5);
+        m_config.cloud.connect_retry_s = cloudNode["connect_retry_s"].as<int>(10);
+        m_config.cloud.register_refresh_s = cloudNode["register_refresh_s"].as<int>(60);
+        m_config.edge_amr_mqtt.publish_online_on_connect =
+            yaml["mqtt"]["publish_online_on_connect"].as<bool>(true);
 
         if(m_config.cloud.enable)
         {
@@ -107,10 +120,21 @@ bool ConfigManager::load(const std::string& file)
                          m_config.cloud.credential_file);
             }
             if(m_config.cloud.heartbeat_interval_s <= 0 ||
-               m_config.cloud.pose_push_interval_ms <= 0)
+               m_config.cloud.pose_push_interval_ms <= 0 ||
+               m_config.cloud.mqtt_keepalive_s <= 0 ||
+               m_config.cloud.session_expiry_s <= 0)
             {
-                LOG_ERROR("config cloud heartbeat_interval_s and pose_push_interval_ms must be > 0");
+                LOG_ERROR("config cloud intervals/keepalive/session_expiry must be > 0");
                 return false;
+            }
+            if(m_config.cloud.data_dir.empty())
+            {
+                LOG_ERROR("config cloud.data_dir must not be empty");
+                return false;
+            }
+            if(m_config.cloud.tls_enable && m_config.cloud.ca_file.empty())
+            {
+                LOG_WARN("cloud.ca_file is empty: HTTPS/MQTTS will use the system CA store");
             }
         }
 

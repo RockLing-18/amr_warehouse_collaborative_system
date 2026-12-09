@@ -24,6 +24,19 @@ void TaskService::setPublishCallback(PublishCallback callback)
     m_publish_callback = std::move(callback);
 }
 
+void TaskService::setStateChangeCallback(StateChangeCallback callback)
+{
+    m_state_change_callback = std::move(callback);
+}
+
+void TaskService::notifyStateChanged(const std::string& task_id)
+{
+    if(m_state_change_callback && !task_id.empty())
+    {
+        m_state_change_callback(task_id);
+    }
+}
+
 std::string TaskService::nowIso8601()
 {
     auto now = std::chrono::system_clock::now();
@@ -127,6 +140,7 @@ bool TaskService::createTask(const TransportTask& task, int& code, std::string& 
 
     code = 0;
     message = "success";
+    notifyStateChanged(insertTask.task_id);
     return true;
 }
 
@@ -183,6 +197,7 @@ bool TaskService::cancelTask(const std::string& task_id, int& code, std::string&
 
     code = 0;
     message = "cancel requested";
+    notifyStateChanged(task_id);
     return true;
 }
 
@@ -247,6 +262,7 @@ bool TaskService::handleGoodsApply(const GoodsApplyRequest& request, GoodsApplyR
             "RUNNING",
             "first goods approved",
             "EDGE");
+        notifyStateChanged(request.task_id);
     }
 
     return true;
@@ -293,6 +309,7 @@ bool TaskService::handleAmrTaskStatus(const AmrTaskStatusEvent& event)
                 "ACCEPTED",
                 "first AMR accepted",
                 "AMR");
+            notifyStateChanged(event.task_id);
         }
     }
 
@@ -320,6 +337,7 @@ bool TaskService::handleAmrTaskStatus(const AmrTaskStatusEvent& event)
                         "SUCCEEDED",
                         "all goods completed",
                         "AMR");
+                    notifyStateChanged(event.task_id);
                 }
             }
         }
@@ -381,11 +399,13 @@ bool TaskService::getActiveTasks(std::vector<TransportTask>& tasks)
 
 bool TaskService::markTaskInterrupted(const std::string& task_id, const std::string& reason)
 {
-    return SQLiteDB::Instance().UpdateTaskStateWithEvent(
+    const bool ok = SQLiteDB::Instance().UpdateTaskStateWithEvent(
         task_id,
         "INTERRUPTED",
         reason,
         "TIMEOUT");
+    if(ok) notifyStateChanged(task_id);
+    return ok;
 }
 
 }

@@ -34,6 +34,9 @@ public:
 	void set_timeout(int connect_sec, int read_sec);
 	// 自签证书或私有 CA 时指定 bundle 路径；留空则用系统 CA。
 	void set_ca_cert_path(const std::string& ca_file);
+	// 是否校验服务端证书（默认 true）。仅本机自签调试可设 false，
+	// 它不改变 scheme：api_base 是 https 时仍然是加密连接。
+	void set_verify_server(bool verify);
 	// 之后所有请求自动带 Authorization: Bearer <token>。
 	void set_bearer_token(const std::string& token);
 
@@ -59,5 +62,6 @@ private:
 	int m_connect_timeout{10};
 	int m_read_timeout{30};
 	std::string m_ca_file;
+	bool m_verify_server{true};
 	std::string m_bearer_token;
 };

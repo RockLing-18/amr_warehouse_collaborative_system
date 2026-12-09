@@ -35,6 +35,11 @@ void HttpClient::set_ca_cert_path(const std::string& ca_file)
 	m_ca_file = ca_file;
 }
 
+void HttpClient::set_verify_server(bool verify)
+{
+	m_verify_server = verify;
+}
+
 void HttpClient::set_bearer_token(const std::string& token)
 {
 	m_bearer_token = token;
@@ -74,6 +79,7 @@ HttpResponseRet HttpClient::request(const std::string& method,
 	cli.set_write_timeout(m_read_timeout, 0);
 
 #ifdef CPPHTTPLIB_OPENSSL_SUPPORT
+	cli.enable_server_certificate_verification(m_verify_server);
 	// 自签 / 私有 CA 时由调用方给出 bundle；为空则用系统 CA（公网 Let's Encrypt 走这条）。
 	if(!m_ca_file.empty())
 	{

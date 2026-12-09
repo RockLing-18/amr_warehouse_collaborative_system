@@ -19,6 +19,8 @@ class TopicManager;
 class WebSocketMessageRouter;
 class HttpServer;
 
+namespace cloud { class CloudLink; }
+
 
 class EdgeServerApp
 {
@@ -26,6 +28,9 @@ public:
     EdgeServerApp();
 
     bool init(const std::string& cfgPath);
+    // 收到 SIGINT 后调用：让 CloudLink 发 offline retained register 并优雅断开，
+    // 否则 LWT 要等 will_delay + keepalive 才会把仓库标成离线。
+    void shutdown();
 
 private:
     void checkAmrHeartbeat();
@@ -44,6 +49,7 @@ private:
     std::shared_ptr<HttpServer> m_httpServer;
 
     std::unique_ptr<Timer> m_taskMonitorTimer;
+    std::shared_ptr<cloud::CloudLink> m_cloudLink;
 
 
 };

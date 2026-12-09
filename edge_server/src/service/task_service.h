@@ -25,12 +25,19 @@ public:
     using PublishCallback = std::function<bool(const std::string& topic, const std::string& payload)>;
     void setPublishCallback(PublishCallback callback);
 
+    // V3：任务状态变化后通知 CloudLink 上报 warehouse/{id}/task/status。
+    // 只给 task_id，服务层不依赖 Cloud/MQTT/HTTP 类型。
+    using StateChangeCallback = std::function<void(const std::string& task_id)>;
+    void setStateChangeCallback(StateChangeCallback callback);
+
 private:
     static std::string nowIso8601();
+    void notifyStateChanged(const std::string& task_id);
 
 private:
     std::string m_warehouse_id;
     PublishCallback m_publish_callback;
+    StateChangeCallback m_state_change_callback;
 };
 
 }
