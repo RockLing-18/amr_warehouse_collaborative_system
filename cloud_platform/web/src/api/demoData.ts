@@ -98,8 +98,10 @@ export function createDemoState(): DemoState {
 
 export function demoSnapshot(state: DemoState, warehouseId: string): Snapshot {
   const warehouse = state.warehouses.find((item) => item.warehouse_id === warehouseId) ?? state.warehouses[0]
-  const robots = warehouseId === 'warehouse_01' ? state.robots : state.robots.slice(0, warehouse.robot_count)
-  const tasks = warehouseId === 'warehouse_01' ? state.tasks : []
+  // 不再把数据写死在 warehouse_01：任意仓库都要能拿到自己的机器人与任务，
+  // 否则切到二号/三号仓后定时器仍在推进，界面却像「假死」。
+  const robots = state.robots.slice(0, warehouse.robot_count)
+  const tasks = state.tasks.filter((task) => task.warehouse_id === warehouse.warehouse_id)
   return structuredClone({
     warehouse, robots, tasks,
     map: { map_version: state.map.map_version, sha256: state.map.sha256, sync_state: state.map.sync_state },

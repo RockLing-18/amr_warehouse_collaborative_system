@@ -1,6 +1,7 @@
 import type { Snapshot } from '../types/models'
 
 export type ServerEvent =
+  | { type: 'connection'; connected: boolean }
   | { type: 'subscribed'; warehouse_id: string }
   | { type: 'snapshot'; warehouse_id?: string; snapshot: Snapshot }
   | { type: 'robot_delta'; warehouse_id: string; robots: Snapshot['robots']; sent_at: string }
@@ -72,6 +73,8 @@ export class DashboardSocket {
       this.retry = 0
       this.lastSeq = 0
       this.lastMessageAt = Date.now()
+      // 链路状态回传给 store：断线要能切到 10 s 兜底轮询，不能一直显示「已连接」。
+      this.emit({ type: 'connection', connected: true })
       ws.send(JSON.stringify({ type: 'subscribe', payload: { warehouse_id: this.warehouseId } }))
       clearInterval(this.heartbeatTimer)
       this.heartbeatTimer = setInterval(() => {
@@ -105,6 +108,8 @@ export class DashboardSocket {
       if (this.socket !== ws) return
       clearInterval(this.heartbeatTimer)
       this.socket = null
+      // stop() 会先把 socket 置空，此分支不会误发；这里只处理意外断线。
+      this.emit({ type: 'connection', connected: false })
       if (!this.stopped) this.scheduleReconnect()
     }
     ws.onerror = () => ws.close()

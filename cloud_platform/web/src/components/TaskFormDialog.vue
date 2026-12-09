@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useDashboardStore } from '../stores/dashboard'
 import type { TaskCreateRequest } from '../types/models'
-import { createClientRequestId, normalizeGoods, validateTaskDraft } from '../utils/task'
+import { createClientRequestId, normalizeGoods, robotAvailability, validateTaskDraft } from '../utils/task'
 
 const props = defineProps<{ modelValue: boolean; warehouseId: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; created: [] }>()
@@ -20,7 +20,17 @@ const draft = reactive({
 })
 const catalog = computed(() => dashboard.mapMeta?.goods_catalog ?? [])
 const goodsOptions = computed(() => catalog.value.map((item) => ({ label: `${item.goods_name ?? item.goods_id}（${item.goods_id}）`, value: item.goods_id })))
-const availableRobots = computed(() => dashboard.robots.filter((robot) => !robot.stale && ['IDLE', 'CHARGING', 'CHARGED'].includes(robot.state)))
+const ROBOT_STATE_LABELS: Record<string, string> = {
+  IDLE: '空闲', CARRYING: '搬运中', LOADING: '装货中', UNLOADING: '卸货中',
+  CHARGING: '充电中', CHARGED: '已充电', ERROR: '异常', INTERRUPTED: '已中断',
+}
+// 不再整批过滤掉不可用 AMR：全部列出，逐台禁用并说明原因（离线 / 异常 / 任务中），
+// 低电与充电仅作提示，仍允许选用。
+const robotOptions = computed(() => dashboard.robots.map((robot) => ({ robot, ...robotAvailability(robot) })))
+const selectableCount = computed(() => robotOptions.value.filter((option) => !option.disabled).length)
+function optionLabel(option: { robot: { state: string }; hint: string }): string {
+  return option.hint || ROBOT_STATE_LABELS[option.robot.state] || option.robot.state
+}
 
 watch(visible, (open) => {
   if (!open) return
@@ -38,7 +48,9 @@ function onGoodsChange(index: number): void {
 }
 
 async function submit(): Promise<void> {
-  const payload = { ...draft, goods: normalizeGoods(draft.goods) }
+  // 选中后 AMR 可能变离线/异常，提交前再过滤一次，避免把不可用的车下发给 Edge。
+  const allowed = new Set(robotOptions.value.filter((option) => !option.disabled).map((option) => option.robot.robot_id))
+  const payload = { ...draft, robot_ids: draft.robot_ids.filter((id) => allowed.has(id)), goods: normalizeGoods(draft.goods) }
   errors.value = validateTaskDraft(payload, catalog.value.map((item) => item.goods_id))
   if (Object.keys(errors.value).length) return
   try {
@@ -65,11 +77,13 @@ async function submit(): Promise<void> {
     <div class="form-field">
       <label>参与 AMR <span style="color:var(--err)">*</span></label>
       <el-checkbox-group v-model="draft.robot_ids">
-        <el-checkbox v-for="robot in availableRobots" :key="robot.robot_id" :value="robot.robot_id" border>
-          {{ robot.robot_id }} · {{ robot.state }} · {{ Math.round(robot.battery) }}%
+        <el-checkbox v-for="option in robotOptions" :key="option.robot.robot_id" :value="option.robot.robot_id" :disabled="option.disabled" border :title="option.hint || undefined">
+          {{ option.robot.robot_id }} · {{ optionLabel(option) }} · {{ Math.round(option.robot.battery) }}%
         </el-checkbox>
       </el-checkbox-group>
-      <div v-if="!availableRobots.length" class="form-hint">当前没有可用 AMR（仅展示未过期且处于 IDLE/CHARGING/CHARGED 的车辆）。</div>
+      <div v-if="!robotOptions.length" class="form-hint">当前仓库没有上报机器人数据。</div>
+      <div v-else-if="!selectableCount" class="form-hint">当前没有可参与任务的 AMR（离线、异常或正在执行任务），请稍后再试或切换仓库。</div>
+      <div v-else class="form-hint">灰显的 AMR 当前不可参与；低电量与充电中仅作提示，仍可选用。</div>
       <div v-if="errors.robot_ids" class="form-error">{{ errors.robot_ids }}</div>
     </div>
     <div class="form-field">

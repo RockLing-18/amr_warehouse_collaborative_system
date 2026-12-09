@@ -50,6 +50,11 @@ button { font: inherit; }
 .banner { padding: 9px 14px; font-size: 12px; border-bottom: 1px solid; }
 .banner.danger { background: var(--err-soft); color: #a32525; border-color: #f7cccc; }
 .banner.warning { background: var(--warn-soft); color: #925d0a; border-color: #f3dfb9; }
+/* 全局加载错误条：此前 store 写了 error 却没有任何渲染，首屏/地图/告警失败会静默白屏。 */
+.error-banner { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--err-soft); color: #a32525; border-bottom: 1px solid #f7cccc; font-size: 12px; }
+.error-banner strong { flex: none; font-weight: 600; }
+.error-banner > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.error-banner .icon-button { flex: none; color: #a32525; background: transparent; }
 .robot-list { padding: 6px; }
 .robot-item { width: 100%; border: 1px solid transparent; border-radius: 8px; background: transparent; display: flex; align-items: center; gap: 10px; padding: 9px 10px; cursor: pointer; text-align: left; color: var(--text); }
 .robot-item:hover { background: var(--surface-2); }

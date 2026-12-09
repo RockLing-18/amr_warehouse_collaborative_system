@@ -160,6 +160,13 @@ onBeforeUnmount(() => dashboard.stop())
       <div class="header-user"><span class="avatar">{{ auth.role === 'operator' ? 'A' : 'R' }}</span><span>{{ auth.role === 'operator' ? '管理员' : '只读' }}</span><el-button v-if="!auth.isDemo" text size="small" @click="logout">退出</el-button></div>
     </header>
 
+    <div v-if="dashboard.error" class="error-banner" role="alert">
+      <strong>数据加载异常</strong>
+      <span :title="dashboard.error">{{ dashboard.error }}</span>
+      <el-button size="small" :loading="dashboard.loading" @click="dashboard.retry()">重试</el-button>
+      <button class="icon-button" title="忽略" @click="dashboard.clearError()">×</button>
+    </div>
+
     <main class="dashboard">
       <div class="main-column">
         <section class="card">

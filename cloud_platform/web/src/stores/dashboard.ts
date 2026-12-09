@@ -6,8 +6,11 @@ import { dashboardSocket } from '../api/dashboardSocket'
 import type { ServerEvent } from '../api/dashboardSocket'
 import type { Alert, MapMeta, MapUploadResult, MapVersion, RobotSnapshot, ShareToken, Snapshot, Task, TaskCreateRequest, WarehouseSummary } from '../types/models'
 import { useAuthStore } from './auth'
+import { mergeTaskPages } from '../utils/task'
 
 const STORAGE_KEY = 'amr.v3.selectedWarehouse'
+// FR-T-08：WS 不可用期间，最多 10 s 内仍要看到状态变化。
+const FALLBACK_POLL_MS = 10_000
 
 export const useDashboardStore = defineStore('dashboard', () => {
   const auth = useAuthStore()
@@ -27,6 +30,8 @@ export const useDashboardStore = defineStore('dashboard', () => {
   const syncGeneration = ref(0)
   const demoState: DemoState = createDemoState()
   let demoTimer: ReturnType<typeof setInterval> | undefined
+  let fallbackTimer: ReturnType<typeof setInterval> | undefined
+  let fallbackRunning = false
   let unsubscribeSocket: (() => void) | undefined
   let loadVersion = 0
 
@@ -55,7 +60,8 @@ export const useDashboardStore = defineStore('dashboard', () => {
     if (snapshot.warehouse.warehouse_id !== selectedWarehouseId.value) return
     upsertWarehouse(snapshot.warehouse)
     robots.value = snapshot.robots
-    tasks.value = snapshot.tasks
+    // snapshot 只含最近 20 条任务；整体覆盖会冲掉「加载更多」追加的历史任务。
+    tasks.value = mergeTaskPages(snapshot.tasks, tasks.value, snapshot.warehouse.warehouse_id)
     serverTime.value = snapshot.server_time
     mapMeta.value = mapMeta.value && mapMeta.value.sha256 === snapshot.map.sha256
       ? { ...mapMeta.value, sync_state: snapshot.map.sync_state, map_version: snapshot.map.map_version ?? mapMeta.value.map_version }
@@ -65,8 +71,12 @@ export const useDashboardStore = defineStore('dashboard', () => {
 
   function handleSocketEvent(event: ServerEvent): void {
     switch (event.type) {
+      case 'connection':
+        connected.value = event.connected
+        updateFallbackPolling()
+        break
       case 'subscribed':
-        if (event.warehouse_id === selectedWarehouseId.value) connected.value = true
+        if (event.warehouse_id === selectedWarehouseId.value) { connected.value = true; updateFallbackPolling() }
         break
       case 'snapshot':
         applySnapshot(event.snapshot)
@@ -92,7 +102,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
         break
       case 'error':
         if (event.code === 'WS_SEQUENCE_GAP') void syncSnapshot()
-        else if (event.code === 'UNAUTHORIZED') connected.value = false
+        else if (event.code === 'UNAUTHORIZED') { connected.value = false; updateFallbackPolling() }
         else error.value = event.message
         break
       case 'pong': break
@@ -145,12 +155,22 @@ export const useDashboardStore = defineStore('dashboard', () => {
   async function syncSnapshot(): Promise<void> {
     const warehouseId = selectedWarehouseId.value
     if (!warehouseId) return
-    loading.value = true; error.value = ''
+    // 不再在这里清空 error：loadWarehouses 的失败会被后续 syncSnapshot 悄悄吞掉，
+    // 导致首屏加载失败时静默白屏。清空交给用户主动动作（retry / 切仓）。
+    loading.value = true
     try {
       if (auth.isDemo) {
         applySnapshot(demoSnapshot(demoState, warehouseId))
+        nextCursor.value = null
       } else {
         applySnapshot(await api.snapshot(warehouseId))
+        // 首屏任务与游标必须来自同一个分页接口：/snapshot 只返回最近 20 条，
+        // 若拿它当第一页，loadMoreTasks 会从第 101 条起追加、跳过第 21~100 条。
+        const firstPage = await api.tasks(warehouseId)
+        if (warehouseId === selectedWarehouseId.value) {
+          tasks.value = mergeTaskPages(firstPage.tasks, tasks.value, warehouseId)
+          nextCursor.value = firstPage.next_cursor
+        }
       }
       await Promise.all([loadMap(warehouseId), loadAlerts(warehouseId)])
     } catch (err) {
@@ -168,40 +188,97 @@ export const useDashboardStore = defineStore('dashboard', () => {
     mapMeta.value = null
     tasks.value = []
     robots.value = []
+    nextCursor.value = null
+    error.value = ''
     localStorage.setItem(STORAGE_KEY, warehouseId)
     await syncSnapshot()
     if (!auth.isDemo) {
       unsubscribeSocket?.()
       unsubscribeSocket = dashboardSocket.on(handleSocketEvent)
       dashboardSocket.start(warehouseId)
+      updateFallbackPolling()
     }
   }
+
+  /** WS 未连接时启用 10 s 兜底轮询；连上后立刻停掉，避免与推送重复刷新。 */
+  function updateFallbackPolling(): void {
+    if (auth.isDemo || connected.value || !selectedWarehouseId.value) {
+      if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = undefined }
+      return
+    }
+    if (fallbackTimer) return
+    fallbackTimer = setInterval(() => { void fallbackRefresh() }, FALLBACK_POLL_MS)
+    void fallbackRefresh() // 断线后先补一次，不必等满 10 s
+  }
+
+  async function fallbackRefresh(): Promise<void> {
+    if (fallbackRunning || auth.isDemo || connected.value) return
+    const warehouseId = selectedWarehouseId.value
+    if (!warehouseId) return
+    fallbackRunning = true
+    try {
+      const [list, snapshot, alertResult] = await Promise.all([
+        api.warehouses(), api.snapshot(warehouseId), api.alerts(warehouseId),
+      ])
+      // 期间若 WS 已恢复或用户切了仓库，丢弃这次结果，避免覆盖新数据。
+      if (connected.value || warehouseId !== selectedWarehouseId.value) return
+      warehouses.value = list.warehouses
+      serverTime.value = list.server_time
+      applySnapshot(snapshot)
+      alerts.value = alertResult.alerts
+      syncGeneration.value++
+      error.value = ''
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) { await auth.restore(); return }
+      error.value = err instanceof Error ? err.message : '定时刷新失败'
+    } finally { fallbackRunning = false }
+  }
+
+  /** 错误条上的「重试」：清错 → 重新拉仓库与首屏 → 重建 WS 订阅。 */
+  async function retry(): Promise<void> {
+    error.value = ''
+    await loadWarehouses()
+    if (selectedWarehouseId.value) await syncSnapshot()
+    if (!auth.isDemo && selectedWarehouseId.value) {
+      dashboardSocket.stop()
+      connected.value = false
+      unsubscribeSocket?.()
+      unsubscribeSocket = dashboardSocket.on(handleSocketEvent)
+      dashboardSocket.start(selectedWarehouseId.value)
+      updateFallbackPolling()
+    }
+  }
+
+  function clearError(): void { error.value = '' }
 
   function startDemo(): void {
     if (!auth.isDemo || demoTimer) return
     demoTimer = setInterval(() => {
       advanceDemo(demoState, 1000)
+      // 不再只推进 warehouse_01：任意仓库都要随时间更新机器人与任务。
       const snapshot = demoSnapshot(demoState, selectedWarehouseId.value)
-      if (selectedWarehouseId.value === 'warehouse_01') {
-        robots.value = snapshot.robots
-        tasks.value = snapshot.tasks
-      }
+      applySnapshot(snapshot)
+      serverTime.value = snapshot.server_time
     }, 1000)
   }
 
   function stop(): void {
     clearInterval(demoTimer); demoTimer = undefined
+    if (fallbackTimer) { clearInterval(fallbackTimer); fallbackTimer = undefined }
     dashboardSocket.stop(); unsubscribeSocket?.(); unsubscribeSocket = undefined
   }
 
   async function loadMoreTasks(): Promise<void> {
     if (!nextCursor.value || loadingMore.value) return
+    const warehouseId = selectedWarehouseId.value
     loadingMore.value = true
     try {
       const result = auth.isDemo
         ? { tasks: [] as Task[], next_cursor: null }
-        : await api.tasks(selectedWarehouseId.value, undefined, nextCursor.value)
-      tasks.value.push(...result.tasks)
+        : await api.tasks(warehouseId, undefined, nextCursor.value)
+      if (warehouseId !== selectedWarehouseId.value) return // 期间切仓，丢弃旧页
+      const existing = new Set(tasks.value.map((task) => task.task_id))
+      tasks.value.push(...result.tasks.filter((task) => !existing.has(task.task_id)))
       nextCursor.value = result.next_cursor
     } catch (err) { error.value = err instanceof Error ? err.message : '任务加载失败' }
     finally { loadingMore.value = false }
@@ -265,17 +342,14 @@ export const useDashboardStore = defineStore('dashboard', () => {
     return api.share(selectedWarehouseId.value)
   }
 
-  async function refreshConnection(): Promise<void> {
-    dashboardSocket.stop()
-    await syncSnapshot()
-    dashboardSocket.start(selectedWarehouseId.value)
-  }
+  async function refreshConnection(): Promise<void> { await retry() }
 
   return {
     warehouses, robots, tasks, alerts, mapMeta, selectedWarehouseId, selectedRobotId, selectedRobot,
     serverTime, connected, loading, loadingMore, submitting, error, nextCursor, syncGeneration,
     currentWarehouse, isOffline, isMapSyncing, writesBlocked, unreadCount,
     loadWarehouses, selectWarehouse, syncSnapshot, startDemo, stop, handleSocketEvent,
-    loadMoreTasks, createTask, cancelTask, refreshMap, mapVersions, uploadMap, activateMap, share, refreshConnection,
+    loadMoreTasks, createTask, cancelTask, refreshMap, mapVersions, uploadMap, activateMap, share,
+    retry, clearError, refreshConnection,
   }
 })
