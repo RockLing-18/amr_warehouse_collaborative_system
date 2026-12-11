@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Bell, Connection, Document, Histogram, Refresh, Upload } from '@element-plus/icons-vue'
+import { Bell, Connection, Document, Histogram, Refresh } from '@element-plus/icons-vue'
 import MapCanvas from '../components/MapCanvas.vue'
 import BatteryIcon from '../components/BatteryIcon.vue'
 import TaskFormDialog from '../components/TaskFormDialog.vue'
@@ -22,9 +22,6 @@ const warehouseDialog = ref(false)
 const taskDialog = ref(false)
 const mapDialog = ref(false)
 const alertDrawer = ref(false)
-const shareDialog = ref(false)
-const shareUrl = ref('')
-const shareLoading = ref(false)
 const cancellingId = ref('')
 const trajectory = ref<Trajectory | null>(null)
 const showTrajectory = ref(false)
@@ -115,21 +112,6 @@ async function cancel(task: Task): Promise<void> {
   } finally { cancellingId.value = '' }
 }
 
-async function createShare(): Promise<void> {
-  shareLoading.value = true
-  try {
-    const result = await dashboard.share()
-    shareUrl.value = `${window.location.origin}${result.url}`
-    shareDialog.value = true
-  } catch (error) { ElMessage.error(error instanceof Error ? error.message : '分享链接签发失败') }
-  finally { shareLoading.value = false }
-}
-
-async function copyShare(): Promise<void> {
-  await navigator.clipboard.writeText(shareUrl.value)
-  ElMessage.success('已复制')
-}
-
 async function logout(): Promise<void> {
   await auth.logout()
   await router.replace('/login')
@@ -171,7 +153,9 @@ onBeforeUnmount(() => dashboard.stop())
       <div class="main-column">
         <section class="card">
           <div class="card-header">
-            <h2>仓库俯视图</h2><span class="sub">{{ warehouse?.warehouse_id }} · {{ mapSizeLabel }}</span>
+            <h2>仓库俯视图</h2>
+            <el-button v-if="auth.canWrite" size="small" :icon="Document" @click="mapDialog = true">地图版本</el-button>
+            <span class="sub">{{ warehouse?.warehouse_id }} · {{ mapSizeLabel }}</span>
             <div class="spacer" />
             <button v-for="(_, key) in layers" :key="key" class="layer-button" :class="{ active: layers[key as keyof typeof layers] }" @click="layers[key as keyof typeof layers] = !layers[key as keyof typeof layers]">{{ ({ zones: '货物区域', stations: '站点', labels: '标签', trails: '轨迹' } as Record<string, string>)[key] }}</button>
             <button class="icon-button" title="放大" @click="mapRef?.changeZoom(1.2)">+</button>
@@ -191,8 +175,6 @@ onBeforeUnmount(() => dashboard.stop())
               <el-option v-for="state in ['PENDING', 'ACCEPTED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'CANCELLED', 'INTERRUPTED']" :key="state" :label="stateLabels[state]" :value="state" />
             </el-select>
             <div class="spacer" />
-            <el-button v-if="auth.canWrite" size="small" :icon="Document" @click="mapDialog = true">地图版本</el-button>
-            <el-button v-if="auth.canWrite" size="small" :icon="Upload" @click="createShare" :loading="shareLoading">只读分享</el-button>
             <el-button type="primary" size="small" :disabled="dashboard.writesBlocked" @click="taskDialog = true">+ 新建任务</el-button>
           </div>
           <div class="task-scroll">
@@ -290,10 +272,5 @@ onBeforeUnmount(() => dashboard.stop())
     <TaskFormDialog v-model="taskDialog" :warehouse-id="dashboard.selectedWarehouseId" />
     <MapManagerDialog v-model="mapDialog" />
     <AlertDrawer v-model="alertDrawer" />
-    <el-dialog v-model="shareDialog" title="只读分享链接" width="540px">
-      <el-alert title="链接绑定当前仓库，有效 72 小时。访问者只能查看，不能建单或取消。" type="info" :closable="false" show-icon style="margin-bottom:14px" />
-      <el-input :model-value="shareUrl" readonly />
-      <template #footer><el-button type="primary" @click="copyShare">复制链接</el-button></template>
-    </el-dialog>
   </div>
 </template>

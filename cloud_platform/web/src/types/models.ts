@@ -208,13 +208,6 @@ export interface Trajectory {
   points: Array<Point & { yaw?: number; t: string }>
 }
 
-export interface ShareToken {
-  token: string
-  url: string
-  warehouse_id: string
-  expires_at: string
-}
-
 export interface ApiErrorBody {
   error: {
     code: string

@@ -1,5 +1,5 @@
 import type {
-  Alert, MapMeta, MapUploadResult, MapVersion, SessionInfo, ShareToken,
+  Alert, MapMeta, MapUploadResult, MapVersion, SessionInfo,
   Snapshot, Task, TaskCreateRequest, TaskList, Trajectory, WarehouseList,
 } from '../types/models'
 
@@ -82,13 +82,6 @@ export class ApiClient {
 
   session(): Promise<SessionInfo> {
     return this.request('/auth/session')
-  }
-
-  share(warehouseId: string, ttlHours = 72): Promise<ShareToken> {
-    return this.request('/auth/share', {
-      method: 'POST',
-      body: JSON.stringify({ warehouse_id: warehouseId, ttl_hours: ttlHours }),
-    })
   }
 
   warehouses(): Promise<WarehouseList> {

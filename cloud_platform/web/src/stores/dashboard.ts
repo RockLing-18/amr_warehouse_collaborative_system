@@ -4,7 +4,7 @@ import { api, ApiError } from '../api/client'
 import { advanceDemo, createDemoState, demoSnapshot, type DemoState } from '../api/demoData'
 import { dashboardSocket } from '../api/dashboardSocket'
 import type { ServerEvent } from '../api/dashboardSocket'
-import type { Alert, MapMeta, MapUploadResult, MapVersion, RobotSnapshot, ShareToken, Snapshot, Task, TaskCreateRequest, WarehouseSummary } from '../types/models'
+import type { Alert, MapMeta, MapUploadResult, MapVersion, RobotSnapshot, Snapshot, Task, TaskCreateRequest, WarehouseSummary } from '../types/models'
 import { useAuthStore } from './auth'
 import { mergeTaskPages } from '../utils/task'
 
@@ -337,11 +337,6 @@ export const useDashboardStore = defineStore('dashboard', () => {
     return result
   }
 
-  async function share(): Promise<ShareToken> {
-    if (auth.isDemo) throw new Error('演示模式不签发真实分享凭据')
-    return api.share(selectedWarehouseId.value)
-  }
-
   async function refreshConnection(): Promise<void> { await retry() }
 
   return {
@@ -349,7 +344,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     serverTime, connected, loading, loadingMore, submitting, error, nextCursor, syncGeneration,
     currentWarehouse, isOffline, isMapSyncing, writesBlocked, unreadCount,
     loadWarehouses, selectWarehouse, syncSnapshot, startDemo, stop, handleSocketEvent,
-    loadMoreTasks, createTask, cancelTask, refreshMap, mapVersions, uploadMap, activateMap, share,
+    loadMoreTasks, createTask, cancelTask, refreshMap, mapVersions, uploadMap, activateMap,
     retry, clearError, refreshConnection,
   }
 })
