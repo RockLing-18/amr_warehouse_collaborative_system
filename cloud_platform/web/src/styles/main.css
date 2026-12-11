@@ -154,15 +154,24 @@ button { font: inherit; }
 @media (max-width: 960px) { .dashboard { grid-template-columns: 1fr; } .side-column { display: grid; grid-template-columns: 1fr 1fr; } .side-column .health-card { grid-column: 1 / -1; } .header-chip { display: none; } .warehouse-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 640px) { .app-header { padding: 0 12px; gap: 9px; } .brand > span:last-child, .header-user > span, .sep { display: none; } .dashboard { padding: 8px; } .side-column { display: flex; } .map-canvas { height: 390px; } .layer-button { padding: 3px 6px; } .warehouse-grid { grid-template-columns: 1fr; } .task-table { font-size: 11px; } .task-table th, .task-table td { padding: 7px; } }
 
-/* 桌面（>960px）：只做一件事——两列等高，让「任务」卡片底边与「健康条」卡片底边齐平。
-   grid 默认 align-items:stretch 会把较矮的一列拉到行高；再让每列第一个可伸缩卡片
-   吃掉剩余高度，最后一个卡片自然贴底。不固定视口高度、不改地图尺寸、不截断内容。
-   小屏（<=960px）仍走上面的单列响应式布局。 */
+/* 桌面（>960px）：全屏大屏布局——看板铺满整个视口，左右与底部不再留页面背景。
+   outer 用纵向 flex 吃掉视口高度；dashboard 去掉 max-width 并 flex:1；
+   两列各自让第一张卡片（地图 / 机器人）吃掉剩余高度，最后一张卡片自然贴底，
+   既铺满又保留「任务卡片底边与健康条底边齐平」。地图画布随容器伸缩，
+   MapCanvas 内部 ResizeObserver 会自动重绘。小屏（<=960px）仍走上面的单列响应式布局。 */
 @media (min-width: 961px) {
-  .dashboard { align-items: stretch; }
+  .app-shell { height: 100vh; display: flex; flex-direction: column; }
+  .app-header, .error-banner, .footer-note { flex: none; }
+  .dashboard { flex: 1; min-height: 0; max-width: none; width: 100%; align-items: stretch; }
+  .main-column, .side-column { min-height: 0; }
   .card-header, .task-note, .state-legend { flex: none; }
-  .main-column > .card:last-child { flex: 1; display: flex; flex-direction: column; }
-  .side-column > .card:first-child { flex: 1; display: flex; flex-direction: column; }
-  .task-scroll { flex: 1; min-height: 0; overflow: auto; }
+
+  .main-column > .card:first-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .map-wrap { flex: 1; min-height: 0; }
+  .map-canvas { height: 100%; min-height: 240px; }
+
+  .side-column > .card:first-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .robot-list { flex: 1; min-height: 0; overflow-y: auto; }
+
+  .task-scroll { max-height: 34vh; overflow: auto; }
 }
