@@ -36,7 +36,7 @@ token = call("POST", "/login", {"username": USER, "password": PASSWORD})["token"
 call("POST", "/authentication", {"mechanism": "password_based", "backend": "built_in_database",
                                   "password_hash_algorithm": {"name": "sha256"}}, token)
 call("POST", "/authorization/sources", {"type": "built_in_database", "enable": True, "max_rules": 100}, token)
-call("PUT", f"/authentication/password_based/built_in_database/users/{CLOUD_USER}",
+call("PUT", f"/authentication/password_based%3Abuilt_in_database/users/{CLOUD_USER}",
      {"password": CLOUD_PASSWORD, "type": "login"}, token)
 rules = [{"permission": "allow", "action": "subscribe", "topic": f"warehouse/+/{suffix}", "qos": [0, 1]}
          for suffix in ("register", "heartbeat", "robot/status", "task/status")]

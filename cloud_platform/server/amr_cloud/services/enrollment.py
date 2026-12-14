@@ -106,7 +106,7 @@ class EnrollmentService:
                 "password_hash_algorithm": {"name": "sha256"}}, headers=headers)
             if response.status_code not in (201, 409):
                 response.raise_for_status()
-            response = await client.put(f"{base}/api/v5/authentication/password_based/built_in_database/users/{username}",
+            response = await client.put(f"{base}/api/v5/authentication/password_based%3Abuilt_in_database/users/{username}",
                                         json={"password": password, "type": "login"}, headers=headers)
             response.raise_for_status()
             rules = [{"permission": "allow", "action": "publish", "topic": f"warehouse/{wid}/#", "qos": [0, 1], "retain": "all"},
@@ -136,7 +136,7 @@ class EnrollmentService:
             for row in rows:
                 try:
                     response = await client.delete(
-                        f"{base}/api/v5/authentication/password_based/built_in_database/users/{row.previous_username}",
+                        f"{base}/api/v5/authentication/password_based%3Abuilt_in_database/users/{row.previous_username}",
                         headers=headers)
                     if response.status_code not in (404,):
                         response.raise_for_status()
