@@ -199,7 +199,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: 地图包 zip，必须含 map.yaml / map.pgm / zones.yaml / stations.yaml（traffic_gates.yaml 可选），≤ 50 MB
+                  description: 地图包 zip，按根目录 metadata.yaml 的 files 段声明真实文件名（map/image/zone/station 必需，traffic_gate 可选）；无 metadata.yaml 时回退到 map.yaml/map.pgm/zones.yaml/stations.yaml。≤ 50 MB
                 map_version:
                   type: string
                   description: 缺省为 `{warehouse_id}@{built_at}`，由 Cloud 生成

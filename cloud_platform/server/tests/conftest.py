@@ -58,3 +58,18 @@ def map_zip(tmp_path):
         archive.write(data / "stations.yaml", "stations.yaml")
         archive.write(data / "traffic_gates.yaml", "traffic_gates.yaml")
     return buffer.getvalue()
+
+
+@pytest.fixture
+def named_map_zip(tmp_path):
+    """真实地图包：文件名由 metadata.yaml 的 files 段声明（非固定名）。"""
+    data = Path(__file__).parents[3] / "data" / "warehouse_01"
+    meta = yaml.safe_load((data / "metadata.yaml").read_text(encoding="utf-8"))
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for source in ("map/warehouse_01.pgm", "map/warehouse_01.yaml"):
+            archive.write(data / source, Path(source).name)
+        for name in ("zones.yaml", "stations.yaml", "traffic_gates.yaml", "walls.yaml"):
+            archive.write(data / name, name)
+        archive.writestr("metadata.yaml", yaml.safe_dump(meta))
+    return buffer.getvalue()

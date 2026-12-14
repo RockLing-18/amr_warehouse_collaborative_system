@@ -729,10 +729,12 @@ sequenceDiagram
 
 #### 7.5.2 渲染管线
 
+**包内文件名不由 Cloud 硬编码**：zip 根目录 `metadata.yaml` 的 `files` 段声明逻辑文件到真实文件名的映射（`map` / `image` / `zone` / `station` / `traffic_gate`）。Cloud 按声明定位文件；不带 `metadata.yaml` 的包回退到 `map.yaml` / `map.pgm` / `zones.yaml` / `stations.yaml`（兼容早期包）。声明的路径必须是包内相对路径，禁止绝对路径与 `..` 穿越；可选文件未声明或未打包均视为不存在。
+
 ```mermaid
 flowchart LR
     A["Edge 上传 zip"] --> B["Cloud MapStore<br/>校验 sha256 落盘"]
-    B --> C["解析 map.yaml<br/>resolution / origin"]
+    B --> C["按 metadata 定位并解析<br/>resolution / origin"]
     B --> D["PGM → PNG<br/>按版本缓存"]
     B --> E["解析 zones / stations<br/>walls / traffic_gates"]
     C --> F["GET /warehouses/id/map<br/>meta + overlay + 货物目录"]
@@ -1352,7 +1354,7 @@ Alembic 迁移同一套脚本。**切之前要处理的 4 个方言差异**（�
 | 7 | 换地图时若正在跑任务 | V3 不解决热更新；**换图应在无任务时进行**，Web 加确认弹窗提示在跑任务数 |
 | 8 | 多仓库演示需要第二个 Edge 实例 | 不同端口 + 不同 SQLite；`WAREHOUSE_ID` 必须不同，否则第二个会被判冲突拒绝 |
 | 9 | `.env.example` 含真实密码 | 上线前必须换占位值并轮换；**enrollment token 也不要提交** |
-| 10 | 地图包可能没有 `traffic_gates.yaml` | 渲染层需容忍缺失（该地图无窄道），overlay 里 `gates: []` |
+| 10 | 地图包可能没有 `traffic_gates.yaml`（或 metadata 未声明 `files.traffic_gate`） | 渲染层需容忍缺失（该地图无窄道），overlay 里 `gates: []` |
 | 11 | 1 Hz 后写放大 | 10 台 × 1 Hz = 10 写/秒；必须"内存实时 + 5 s 合并落库"，否则 SQLite WAL 持续膨胀 |
 | 12 | **EMQX 单点** | 挂掉 = 所有仓库失联（Edge 仍跑本地任务）。V3 接受；高可用是集群 + 负载均衡，属 V4 |
 | 13 | **Cloud 侧时钟与 Edge 时钟漂移** | 地图 `built_at` 比较可能失真；所以判等只认 `sha256`，时间戳仅用于展示与"谁更新"的启发式 |

@@ -68,31 +68,84 @@ def _gate(raw: dict) -> dict:
             "waiting_l1": wait1[0] if wait1 else None, "waiting_l2": wait2[0] if wait2 else None}
 
 
+# 地图包内文件的默认名。实际名称以 metadata.yaml 的 files 段为准；
+# 缺少 metadata.yaml 时回退到这些名字，兼容早期固定文件名的包。
+DEFAULT_MAP_FILES = {
+    "map": "map.yaml",
+    "image": "map.pgm",
+    "zone": "zones.yaml",
+    "station": "stations.yaml",
+    "traffic_gate": "traffic_gates.yaml",
+}
+_REQUIRED_FILE_KEYS = ("map", "image", "zone", "station")
+
+
+def _safe_entry(name: object) -> str:
+    """metadata.yaml 里的文件名必须是包内相对路径，拒绝绝对路径与 .. 穿越。"""
+    text = str(name).strip().replace("\\", "/")
+    parts = [p for p in text.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        raise ValueError(f"metadata.yaml 中的文件路径非法：{name!r}")
+    return "/".join(parts)
+
+
+def _resolve_entry(names: list[str], declared: str) -> str | None:
+    """先按声明路径精确匹配，再容忍一层目录前缀（single-root 包）。"""
+    if declared in names:
+        return declared
+    suffix = "/" + declared
+    matches = [n for n in names if n.endswith(suffix) and n.count("/") == 1]
+    return matches[0] if len(matches) == 1 else None
+
+
+def _map_entries(archive: zipfile.ZipFile) -> dict[str, str]:
+    """按 metadata.yaml 的 files 映射定位包内文件，返回 逻辑键 -> zip 内路径。"""
+    names = archive.namelist()
+    declared = dict(DEFAULT_MAP_FILES)
+    if "metadata.yaml" in names:
+        meta = yaml.safe_load(archive.read("metadata.yaml")) or {}
+        if not isinstance(meta, dict):
+            raise ValueError("metadata.yaml 顶层必须是映射")
+        files = meta.get("files")
+        if files is None:
+            # 兼容 files 段缺失、键直接平铺在顶层的旧写法
+            files = {k: meta[k] for k in DEFAULT_MAP_FILES if k in meta}
+        if not isinstance(files, dict):
+            raise ValueError("metadata.yaml 的 files 必须是映射")
+        for key, value in files.items():
+            if key in declared and value:
+                declared[key] = _safe_entry(value)
+    resolved: dict[str, str] = {}
+    for key, name in declared.items():
+        entry = _resolve_entry(names, name)
+        if entry:
+            resolved[key] = entry
+    missing = [declared[k] for k in _REQUIRED_FILE_KEYS if k not in resolved]
+    if missing:
+        raise ValueError(f"地图包缺少文件（按 metadata.yaml 声明或默认名）：{', '.join(missing)}")
+    return resolved
+
+
 def parse_map(archive: zipfile.ZipFile) -> dict:
-    names = set(archive.namelist())
-    required = {"map.yaml", "map.pgm", "zones.yaml", "stations.yaml"}
-    if not required.issubset(names):
-        raise ValueError(f"地图包缺少文件：{', '.join(sorted(required - names))}")
-    # Flat packages are accepted; single-root packages are normalized.
-    if not {"map.yaml"}.issubset(names):
-        raise ValueError("地图包必须直接包含 map.yaml")
-    config = yaml.safe_load(archive.read("map.yaml"))
+    entries = _map_entries(archive)
+    config = yaml.safe_load(archive.read(entries["map"]))
     resolution = float(config["resolution"])
     origin = config["origin"]
     if resolution <= 0 or len(origin) < 2:
-        raise ValueError("map.yaml 的 resolution/origin 无效")
-    image, width, height = _read_pgm(archive.read("map.pgm"))
-    zones_raw = yaml.safe_load(archive.read("zones.yaml")).get("zones", [])
+        raise ValueError("地图配置的 resolution/origin 无效")
+    image, width, height = _read_pgm(archive.read(entries["image"]))
+    zones_raw = yaml.safe_load(archive.read(entries["zone"])).get("zones", [])
     zones = [{"zone_id": z["id"], "name": z.get("name", z["id"]), "type": z.get("type", ""),
               "polygon": z.get("polygon", []), "goods_ids": z.get("goods_ids", [])} for z in zones_raw]
     stations = []
-    for station in yaml.safe_load(archive.read("stations.yaml")).get("stations", []):
+    for station in yaml.safe_load(archive.read(entries["station"])).get("stations", []):
         for location in station.get("locations", []):
             stations.append({"station_id": location["id"], "zone_id": station["zone_id"],
                              "type": location.get("type", ""), **location["pose"]})
     gates = []
-    if "traffic_gates.yaml" in names:
-        gates = [_gate(g) for g in (yaml.safe_load(archive.read("traffic_gates.yaml")) or {}).get("traffic_gates", [])]
+    gate_present = "traffic_gate" in entries
+    if gate_present:
+        gates = [_gate(g) for g in (yaml.safe_load(archive.read(entries["traffic_gate"])) or {}).get("traffic_gates", [])]
     catalog = {}
     for zone in zones:
         for goods_id in zone["goods_ids"]:
@@ -100,7 +153,7 @@ def parse_map(archive: zipfile.ZipFile) -> dict:
             entry["zone_ids"].append(zone["zone_id"])
     return {"resolution": resolution, "origin": {"x": origin[0], "y": origin[1], "yaw": origin[2] if len(origin) > 2 else 0},
             "width": width, "height": height, "zones": zones, "stations": stations,
-            "traffic_gates": {"present": "traffic_gates.yaml" in names, "gates": gates},
+            "traffic_gates": {"present": gate_present, "gates": gates},
             "goods_catalog": list(catalog.values())}, image
 
 

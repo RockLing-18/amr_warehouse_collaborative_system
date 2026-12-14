@@ -4,6 +4,8 @@ import json
 import zipfile
 from datetime import timedelta
 
+import yaml
+
 from amr_cloud.db import Task, Warehouse
 from amr_cloud.timeutil import iso, utcnow
 
@@ -71,6 +73,51 @@ def test_invalid_map_and_sha_mismatch(client, auth):
     response = client.post("/api/v1/warehouses/warehouse_01/map", files={"file": ("bad.zip", b"not zip")}, headers=auth)
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "MAP_INVALID"
+
+
+def _rewrite_metadata(zip_bytes: bytes, meta: dict) -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for item in src.infolist():
+            if item.filename != "metadata.yaml":
+                dst.writestr(item, src.read(item.filename))
+        dst.writestr("metadata.yaml", yaml.safe_dump(meta))
+    return out.getvalue()
+
+
+def test_map_upload_resolves_names_from_metadata(client, auth, named_map_zip):
+    """真实包：map/image 文件名由 metadata.yaml 声明，不硬编码。"""
+    url = "/api/v1/warehouses/warehouse_01/map"
+    response = client.post(url, files={"file": ("map.zip", named_map_zip, "application/zip")}, headers=auth)
+    assert response.status_code == 202, response.text
+    meta = client.get("/api/v1/warehouses/warehouse_01/map", headers=auth).json()
+    assert meta["width"] > 0 and meta["height"] > 0
+    assert meta["zones"][0]["zone_id"] == "zone01"
+    assert len(meta["stations"]) == 12
+    assert meta["traffic_gates"]["present"] is True
+
+
+def test_map_upload_reports_missing_declared_file(client, auth, named_map_zip):
+    url = "/api/v1/warehouses/warehouse_01/map"
+    bad = _rewrite_metadata(named_map_zip, {"files": {
+        "map": "not_there.yaml", "image": "warehouse_01.pgm",
+        "zone": "zones.yaml", "station": "stations.yaml",
+    }})
+    response = client.post(url, files={"file": ("map.zip", bad, "application/zip")}, headers=auth)
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "MAP_INVALID"
+    assert "not_there.yaml" in response.json()["error"]["message"]
+
+
+def test_map_upload_rejects_path_traversal_in_metadata(client, auth, named_map_zip):
+    url = "/api/v1/warehouses/warehouse_01/map"
+    bad = _rewrite_metadata(named_map_zip, {"files": {
+        "map": "../escape.yaml", "image": "warehouse_01.pgm",
+        "zone": "zones.yaml", "station": "stations.yaml",
+    }})
+    response = client.post(url, files={"file": ("map.zip", bad, "application/zip")}, headers=auth)
+    assert response.status_code == 422
+    assert "非法" in response.json()["error"]["message"]
 
 
 def test_share_token_is_read_only(client, auth):
