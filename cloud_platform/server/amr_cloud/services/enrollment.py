@@ -106,9 +106,21 @@ class EnrollmentService:
                 "password_hash_algorithm": {"name": "sha256"}}, headers=headers)
             if response.status_code not in (201, 409):
                 response.raise_for_status()
-            response = await client.put(f"{base}/api/v5/authentication/password_based%3Abuilt_in_database/users/{username}",
-                                        json={"password": password, "type": "login"}, headers=headers)
+            response = await client.post(f"{base}/api/v5/authentication/password_based%3Abuilt_in_database/users",
+                                         json={"user_id": username, "password": password, "is_superuser": False}, headers=headers)
             response.raise_for_status()
+            # ACL rules below require a built_in_database authorization source.
+            # Bootstrap may not have run on a reused broker; create it idempotently.
+            response = await client.get(f"{base}/api/v5/authorization/sources", headers=headers)
+            response.raise_for_status()
+            payload = response.json()
+            sources = payload.get("sources", []) if isinstance(payload, dict) else payload
+            if not any(s.get("type") == "built_in_database" for s in sources):
+                response = await client.post(f"{base}/api/v5/authorization/sources",
+                                             json={"type": "built_in_database", "enable": True, "max_rules": 1000},
+                                             headers=headers)
+                if response.status_code not in (200, 201, 409):
+                    response.raise_for_status()
             rules = [{"permission": "allow", "action": "publish", "topic": f"warehouse/{wid}/#", "qos": [0, 1], "retain": "all"},
                      {"permission": "allow", "action": "subscribe", "topic": f"warehouse/{wid}/task", "qos": [1]},
                      {"permission": "allow", "action": "subscribe", "topic": f"warehouse/{wid}/map/sync", "qos": [1]},
