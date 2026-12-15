@@ -112,8 +112,11 @@ class MqttLink:
             self._outbox.append((topic, payload, properties, time.monotonic()))
             log.warning("MQTT disconnected; command queued for at most 600s: %s", topic)
             return
-        async with asyncio.timeout(10):
-            await self.runtime.mqtt._client.publish(topic, json.dumps(payload, ensure_ascii=False), qos=1, retain=False, properties=properties)
+        # asyncio.timeout 是 3.11+ 才有的；用 wait_for 保持 3.10 兼容（语义等价）。
+        await asyncio.wait_for(
+            self.runtime.mqtt._client.publish(topic, json.dumps(payload, ensure_ascii=False), qos=1, retain=False, properties=properties),
+            timeout=10,
+        )
 
     @property
     def _client(self):
