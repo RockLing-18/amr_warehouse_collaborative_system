@@ -25,7 +25,8 @@ public:
         EdgeCommunication* communication,
         const std::string& robot_id,
         const std::string& warehouse_id,
-        const std::string& pending_report_path);
+        const std::string& pending_report_path,
+        int pending_flush_interval_s = 5);
 
     void init();
 
@@ -48,6 +49,7 @@ private:
     EdgeCommunication* m_communication;
     std::string m_robot_id;
     std::string m_warehouse_id;
+    int m_pending_flush_interval_s = 5;
     PendingReportStore m_pending_reports;
 
     rclcpp::Publisher<TaskCommand>::SharedPtr m_task_command_pub;

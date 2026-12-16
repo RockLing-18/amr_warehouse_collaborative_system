@@ -74,6 +74,8 @@ private:
     rclcpp::TimerBase::SharedPtr m_register_timer;
     rclcpp::TimerBase::SharedPtr m_heartbeat_timer;
     rclcpp::TimerBase::SharedPtr m_status_watchdog_timer;
+
+    TimingConfig m_timing;  // 来自 amr_config.yaml 的 timing: 段
 };
 
 }

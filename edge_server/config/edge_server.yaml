@@ -84,7 +84,7 @@ cloud:
   enroll_retry_s: 30                 # 兼容保留；实际 CONNECT 退避用 connect_retry_s
   connect_retry_s: 10                # 失败退避 10s → 300s 封顶
   heartbeat_interval_s: 5
-  pose_push_interval_ms: 1000        # 1 Hz 全量聚合，不是增量
+  pose_push_interval_ms: 100         # 10 Hz 全量聚合，不是增量；看板平滑跟随需要 ≥10Hz
   register_retry_s: 10
   register_refresh_s: 60             # 定期刷新 retained register 的 sent_at
   # ---- MQTT 5.0 会话参数（公网链路不可降级到 3.1.1）----

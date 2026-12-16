@@ -21,11 +21,13 @@ TaskBridge::TaskBridge(
     EdgeCommunication* communication,
     const std::string& robot_id,
     const std::string& warehouse_id,
-    const std::string& pending_report_path)
+    const std::string& pending_report_path,
+    int pending_flush_interval_s)
     : m_node(node),
       m_communication(communication),
       m_robot_id(robot_id),
       m_warehouse_id(warehouse_id),
+      m_pending_flush_interval_s(pending_flush_interval_s > 0 ? pending_flush_interval_s : 5),
       m_pending_reports(pending_report_path)
 {
 }
@@ -81,7 +83,7 @@ void TaskBridge::init()
         mqtt_topic::makeAmrTaskStatusAckTopic(m_robot_id), 1);
 
     m_pending_flush_timer = m_node->create_wall_timer(
-        std::chrono::seconds(5),
+        std::chrono::seconds(m_pending_flush_interval_s),
         [this]()
         {
             flushPendingReports();

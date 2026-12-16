@@ -89,7 +89,7 @@ bool ConfigManager::load(const std::string& file)
         m_config.cloud.http_timeout_s = cloudNode["http_timeout_s"].as<int>(10);
         m_config.cloud.enroll_retry_s = cloudNode["enroll_retry_s"].as<int>(30);
         m_config.cloud.heartbeat_interval_s = cloudNode["heartbeat_interval_s"].as<int>(5);
-        m_config.cloud.pose_push_interval_ms = cloudNode["pose_push_interval_ms"].as<int>(1000);
+        m_config.cloud.pose_push_interval_ms = cloudNode["pose_push_interval_ms"].as<int>(100);
         m_config.cloud.register_retry_s = cloudNode["register_retry_s"].as<int>(10);
         m_config.cloud.edge_instance_id = cloudNode["edge_instance_id"].as<std::string>("");
         m_config.cloud.display_name = cloudNode["display_name"].as<std::string>("");

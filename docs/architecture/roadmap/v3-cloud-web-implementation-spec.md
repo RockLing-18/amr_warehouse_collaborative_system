@@ -232,7 +232,7 @@
 
 | # | 问题 | 结论 |
 | --- | --- | --- |
-| N1 | 1 Hz 化的范围：只做「Edge 1 s 聚合推送」，还是连 `amr_agent` 的 MQTT 上报也改 1 s？ | **两者都做**。`amr_agent` 把 `amr_agent_node.cpp` 的单一 5 s 定时器拆成 `status_report_period_s=1.0` 与 `heartbeat_period_s=5.0`；Edge 侧 1 Hz 聚合推送照常实现 |
+| N1 | 提频范围：只做 Edge 聚合推送，还是连 `amr_agent` 的 MQTT 上报一起？ | **两者都做**。2026-12-16 起 `amr_agent` 把全部定时周期收进 `amr_config.yaml: timing:` 段（`status_publish_interval_ms=100` 默认 10 Hz + 注册/看门狗/过期阈值/待报刷新）；Edge `pose_push_interval_ms=100`（10 Hz）同频推送 |
 
 **约束**：① 只改上报频率，**不改** `task_state` 枚举、消息字段、`status/ack` 与待补报语义（INV-03 / INV-09）；② Edge「5 分钟未收到更新视为异常」的判活阈值不变；③ 1 Hz 位姿仍**不落库**（内存快照 + 5 s 降频写），见 §7.11；④ 这是 V3 唯一一处 AMR 侧改动，验收要求连续 10 次 `robot/status` 间隔 ≤ 1.2 s，且 V1/V2 验收场景可原样回归。
 
@@ -766,11 +766,13 @@ flowchart LR
 | 环节 | 位置 | 现状 | 结论 |
 | --- | --- | --- | --- |
 | ROS2 状态发布 | `amr_behavior_manager.yaml: status_publish_rate_hz` | **已经是 1.0 Hz** | 不用改 |
-| ROS2 → MQTT 上报 | `amr_agent_node.cpp:208` `m_heartbeat_timer` 5 s，**状态与心跳合一** | 5 s | **这是真瓶颈** |
-| Edge 落库 | `tbl_robot_status` 每收即写 | 5 s/次 | 1 Hz 后需合并落库 |
-| Edge → Cloud | 无（只有 20 s 的 `robot_list` WS） | — | **V3 新增 1 Hz 推送** |
+| ROS2 → MQTT 上报 | `amr_agent_node.cpp` `m_heartbeat_timer`（原 5 s，状态与心跳合一） | **已改为 10 Hz，可参数化** | 2026-12-16 实测顺滑度后提频 |
+| Edge 落库 | `tbl_robot_status` 每收即写 | 高频 | 由 Edge 内存快照承接，落库不影响下发 |
+| Edge → Cloud | `CloudLink` 聚合推送（原 1 Hz） | **已改为 10 Hz** | 与源头同频，避免 10 帧压 1 帧 |
 
-所以"把 AMR 状态改成每秒推送"实际要动的是 **`amr_agent` 那个 5 s 定时器**，不是 `behavior_manager`。
+所以"把 AMR 状态改成每秒推送"实际要动的是 **`amr_agent` 那个定时器**，不是 `behavior_manager`。
+
+> **2026-12-16 提频修正**：初次联调看板出现「下发任务后 AMR 移动卡顿、数秒才跳一次」。定位为 `amr_agent` 状态与心跳合一的 5 s 定时器（`mqtt recv amr/{id}/status` 日志实测 5 s/条），Edge 1 Hz 推送只是转发这个 5 s 才更新的缓存。修正后：`amr_agent` 把全部定时周期收进 `amr_config.yaml: timing:` 段（`status_publish_interval_ms=100` 默认 10 Hz，另含 `register_interval_s` / `watchdog_interval_s` / `component_stale_s` / `pending_flush_interval_s`，由 `Bootstrap` 解析、≤0 回退默认）；`edge_server.yaml: cloud.pose_push_interval_ms` 默认 **100**（10 Hz）；Web 帧间插值 alpha 提到 0.32。Cloud 侧轨迹按 `CLOUD_TRAJ_SAMPLE_MS`（默认 500 ms）节流，避免 300 点窗口被 10 Hz 压缩到 30 s。端到端达 ~10 Hz，接近 rviz 观感。**改频率只需编辑 yaml，不再用 ROS `-p` 参数、也不必重编译。**
 
 ```mermaid
 sequenceDiagram
@@ -785,17 +787,17 @@ sequenceDiagram
     loop 每 1 s（现状已是 1 Hz）
         A->>G: robot_status（pose / state / battery / power_mode）
     end
-    loop 每 1 s（1 Hz 化后；现状 5 s）
+    loop 每 100 ms（2026-12-16 起 10 Hz；原 5 s）
         G->>E: MQTT amr/{id}/status
-        E->>E: 更新内存快照，5 s 合并落库
+        E->>E: 更新内存快照
     end
-    loop 每 1 s
+    loop 每 100 ms（10 Hz；原 1 s）
         E->>B: publish warehouse/{id}/robot/status（全量聚合）
         B-->>C: robot/status
-        C->>C: 更新快照 + 追加轨迹点
+        C->>C: 更新快照 + 轨迹按 500 ms 节流采样
         C-->>W: WS robot_delta（仅变化项）
     end
-    W->>W: 1 s 帧间轻量插值（可关）
+    W->>W: 帧间轻量插值 alpha=0.32（可关）
     Note over C,W: 3 s 无推送 → 标 stale（黄）；15 s 无数据 → 标失联（灰），停止插值。无 HTTP 兜底
 ```
 
@@ -826,7 +828,7 @@ sequenceDiagram
 
 | # | 改动 | 文件 | 成本 | 备注 |
 | --- | --- | --- | --- | --- |
-| 1 | `amr_agent` 上报参数化：拆 `status_report_period_s`（默认 **5.0**，可调 1.0）与 `heartbeat_period_s`（5.0）两个定时器 | `amr_agent_node.cpp` + yaml | 小 | 拆开是 1 Hz 的前置；**默认值按 N1 保持 5.0**，是否开启 1.0 由实测决定 |
+| 1 | `amr_agent` 全部定时周期收进 `amr_config.yaml: timing:`（`status_publish_interval_ms` 默认 **100** = 10 Hz，另含注册/看门狗/过期阈值/待报刷新） | `types.h` + `bootstrap.{h,cpp}` + `amr_agent_node.cpp` + `task_bridge.{h,cpp}` | 小 | 2026-12-16 实测顺滑度后由 5 s 提到 10 Hz；改频率只编辑 yaml，无需重编译 |
 | 2 | Edge 内存实时 + 5 s 合并落库 | `robot` 模块 | 小 | 避免 10 台 × 1 Hz = 10 写/秒 的写放大 |
 | 3 | Edge 新增 1 Hz 聚合 publish | 新增 `CloudLink` | 中 | 即使 0 台机器人也发空数组，兼作弱心跳 |
 | 4 | Cloud 订阅 + 数据龄分级（3 s 黄 / 15 s 灰） | `RobotStatusPipeline` | 小 | **不含 HTTP 兜底**（公网下不可用）；只在浏览器侧做视觉提示 |

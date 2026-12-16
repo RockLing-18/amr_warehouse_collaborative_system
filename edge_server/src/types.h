@@ -95,7 +95,7 @@ struct CloudCfg
     int http_timeout_s{10};        // 单次 HTTPS 超时
     int enroll_retry_s{30};        // enroll 失败重试间隔
     int heartbeat_interval_s{5};   // 心跳周期
-    int pose_push_interval_ms{1000};  // 位姿聚合推送周期（1 Hz）
+    int pose_push_interval_ms{100};   // 位姿聚合推送周期（10 Hz）
     int register_retry_s{10};      // register 未收到 ack 时的重发间隔
 
     // ---- 以下为 V3 实现补充项，全部有缺省值，旧配置无需改动 ----

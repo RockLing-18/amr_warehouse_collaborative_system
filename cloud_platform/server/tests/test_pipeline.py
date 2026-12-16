@@ -85,6 +85,20 @@ def test_bogus_edge_timestamp_falls_back_and_resolves(client, auth):
     assert client.get("/api/v1/alerts", headers=auth).json()["unread_count"] == 0
 
 
+def test_trajectory_sampled_by_pose_time(client):
+    """位姿提频到 10 Hz 后，同位置连续帧不重复记轨迹点。"""
+    rt = client.app.state.runtime
+    base = utcnow()
+    ts1, ts2 = iso(base), iso(base + timedelta(seconds=2))
+    for t in (ts1, ts1, ts1):
+        asyncio.run(rt.handle_robots("warehouse_01", {"robots": [
+            {"robot_id": "amr_01", "state": "IDLE", "battery": 100, "x": 1, "y": 2, "yaw": 0, "updated_at": t}]}))
+    assert len(rt.trajectories[("warehouse_01", "amr_01")]) == 1
+    asyncio.run(rt.handle_robots("warehouse_01", {"robots": [
+        {"robot_id": "amr_01", "state": "IDLE", "battery": 100, "x": 3, "y": 4, "yaw": 0, "updated_at": ts2}]}))
+    assert len(rt.trajectories[("warehouse_01", "amr_01")]) == 2
+
+
 def test_mark_alert_read(client, auth):
     _seed_stale_alert(client)
     response = client.post("/api/v1/alerts/stale-1/read", headers=auth)

@@ -27,6 +27,7 @@ AmrAgentNode::AmrAgentNode()
     this->declare_parameter<std::string>(
         "pending_report_path",
         "/opt/amr/data/amr_runtime/pending_task_reports.json");
+    // 所有定时周期统一从 amr_config.yaml 的 timing: 段读取（见 Bootstrap）。
 }
 
 
@@ -55,6 +56,7 @@ bool AmrAgentNode::init()
     m_initial_x = info.initial_x;
     m_initial_y = info.initial_y;
     m_initial_yaw = info.initial_yaw;
+    m_timing = info.timing;
 
     m_communication = std::make_shared<EdgeCommunication>();
     if(!m_communication->init(info, shared_from_this()))
@@ -130,21 +132,21 @@ bool AmrAgentNode::init()
             }
         });
 
+    const double staleSeconds = m_timing.component_stale_s;
     m_status_watchdog_timer = this->create_wall_timer(
-        std::chrono::seconds(1),
-        [this]()
+        std::chrono::seconds(m_timing.watchdog_interval_s),
+        [this, staleSeconds]()
         {
             auto now = this->now();
-            constexpr double kStaleSeconds = 3.0;
 
             if(m_nav_has_update &&
-               (now - m_nav_last_update).seconds() > kStaleSeconds)
+               (now - m_nav_last_update).seconds() > staleSeconds)
             {
                 m_nav_state = amr_interfaces::msg::ComponentStatus::STATE_ERROR;
             }
 
             if(m_behavior_has_update &&
-               (now - m_behavior_last_update).seconds() > kStaleSeconds)
+               (now - m_behavior_last_update).seconds() > staleSeconds)
             {
                 m_behavior_state = amr_interfaces::msg::ComponentStatus::STATE_ERROR;
             }
@@ -179,7 +181,8 @@ bool AmrAgentNode::init()
         m_communication.get(),
         info.robot_id,
         info.warehouse_id,
-        this->get_parameter("pending_report_path").as_string());
+        this->get_parameter("pending_report_path").as_string(),
+        m_timing.pending_flush_interval_s);
     m_taskBridge->init();
 
     m_trafficBridge = std::make_shared<TrafficBridge>(
@@ -197,7 +200,7 @@ bool AmrAgentNode::init()
     sendRegisterRequest();
 
     m_register_timer = this->create_wall_timer(
-        std::chrono::seconds(5),
+        std::chrono::seconds(m_timing.register_interval_s),
         [this]()
         {
             if(!m_registered)
@@ -205,12 +208,14 @@ bool AmrAgentNode::init()
         });
 
     m_heartbeat_timer = this->create_wall_timer(
-        std::chrono::seconds(5),
+        std::chrono::milliseconds(m_timing.status_publish_interval_ms),
         [this]()
         {
             if(m_registered)
                 publishRobotStatus();
         });
+    LOG_INFO("status publish interval: %d ms (from amr_config.yaml)",
+             m_timing.status_publish_interval_ms);
 
     return true;
 }

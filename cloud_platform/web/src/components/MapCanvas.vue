@@ -79,8 +79,28 @@ function loadImage(): void {
   imageReady.value = false
   if (!props.map) return
   const img = new Image()
-  img.onload = () => { image.value = img; imageReady.value = true; draw() }
+  // nav2 的 .pgm 门图多为「黑底白墙」（占用栅格 0=占用/黑）。看板统一用白底黑墙：
+  // 在离屏 canvas 上逐像素反色后再绘制，避免 CSS filter 把机器人/标注一起反掉。
+  img.onload = () => {
+    try {
+      const off = document.createElement('canvas')
+      off.width = img.naturalWidth; off.height = img.naturalHeight
+      const octx = off.getContext('2d')!
+      octx.drawImage(img, 0, 0)
+      const frame = octx.getImageData(0, 0, off.width, off.height)
+      const px = frame.data
+      for (let i = 0; i < px.length; i += 4) {
+        px[i] = 255 - px[i]; px[i + 1] = 255 - px[i + 1]; px[i + 2] = 255 - px[i + 2]
+      }
+      octx.putImageData(frame, 0, 0)
+      image.value = off as unknown as HTMLImageElement
+    } catch {
+      image.value = img  // 跨域等导致取不到像素时退回原图
+    }
+    imageReady.value = true; draw()
+  }
   img.onerror = () => { image.value = undefined; imageReady.value = false }
+  img.crossOrigin = 'anonymous'
   img.src = props.map.image_url
 }
 
@@ -168,18 +188,35 @@ function draw(): void {
   }
 
   props.map.traffic_gates?.gates?.forEach((gate) => {
-    const a = worldToScreen(gate.l1), b = worldToScreen(gate.l2)
+    // l1/l2 是门两侧边中点的世界坐标，width_m 是门宽。恢复成矩形占用区，红色虚线框出。
+    const dx = gate.l2.x - gate.l1.x, dy = gate.l2.y - gate.l1.y
+    const len = Math.hypot(dx, dy) || 1
+    const half = (gate.width_m && gate.width_m > 0 ? gate.width_m : 0.8) / 2
+    const nx = (-dy / len) * half, ny = (dx / len) * half
+    const corners = [
+      worldToScreen({ x: gate.l1.x + nx, y: gate.l1.y + ny }),
+      worldToScreen({ x: gate.l2.x + nx, y: gate.l2.y + ny }),
+      worldToScreen({ x: gate.l2.x - nx, y: gate.l2.y - ny }),
+      worldToScreen({ x: gate.l1.x - nx, y: gate.l1.y - ny }),
+    ]
     const ctx2 = canvas.value!.getContext('2d')!
-    ctx2.beginPath(); ctx2.moveTo(a.x, a.y); ctx2.lineTo(b.x, b.y)
-    ctx2.strokeStyle = '#dc2626'; ctx2.lineWidth = 2; ctx2.setLineDash([5, 4]); ctx2.stroke(); ctx2.setLineDash([])
-    if (layers.value.labels) { ctx2.fillStyle = '#b91c1c'; ctx2.fillText(gate.gate_id, (a.x + b.x) / 2 + 4, (a.y + b.y) / 2) }
+    ctx2.beginPath()
+    corners.forEach((p, i) => { if (i === 0) ctx2.moveTo(p.x, p.y); else ctx2.lineTo(p.x, p.y) })
+    ctx2.closePath()
+    ctx2.fillStyle = 'rgba(220,38,38,.10)'; ctx2.fill()
+    ctx2.strokeStyle = '#dc2626'; ctx2.lineWidth = 2; ctx2.setLineDash([6, 4]); ctx2.stroke(); ctx2.setLineDash([])
+    if (layers.value.labels) {
+      const a = worldToScreen(gate.l1), b = worldToScreen(gate.l2)
+      ctx2.font = '600 11px sans-serif'; ctx2.fillStyle = '#b91c1c'
+      ctx2.fillText(gate.gate_id, (a.x + b.x) / 2 + 6, (a.y + b.y) / 2)
+    }
   })
 
   let transitioning = false
   props.robots.forEach((robot) => {
     const previous = renderedPoses.get(robot.robot_id)
     const target = { x: robot.x, y: robot.y, yaw: robot.yaw }
-    const pose = previous ? interpolateRobot(previous, target, .22) : target
+    const pose = previous ? interpolateRobot(previous, target, .32) : target
     renderedPoses.set(robot.robot_id, pose)
     if (Math.hypot(pose.x - target.x, pose.y - target.y) > .005 || Math.abs(pose.yaw - target.yaw) > .005) transitioning = true
     const p = worldToScreen(pose)

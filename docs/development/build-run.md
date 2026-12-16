@@ -82,7 +82,21 @@ emqx start
 
 ### 5.1 首次配置（凭据外置）
 
-MQTT 密码不写入仓库，由环境变量注入：
+MQTT 密码不写入仓库，由环境变量注入。
+
+**推荐：跑一次一次性配置脚本**（固化密码到 `.env`、同步 EMQX 的 `edge_amr` 用户、
+安装 systemd 让 EMQX + Edge 开机自启）。适合每天关机、重启虚拟机后直接 `ros2 run amr_agent`
+的场景，避免 `CONNACK return code 4`：
+
+```bash
+cd /home/zyr/code/amr_warehouse_collaborative_system
+bash edge_server/scripts/setup_local_broker.sh
+# 若 EMQX 管理口令不是 admin/public：EMQX_ADMIN_PASSWORD=xxx bash ...
+```
+
+脚本幂等，重复执行只会让 `.env` 与 EMQX 用户密码重新对齐。之后每次开机 Edge 自动就绪。
+
+**手动配置（不用 systemd 时）**：
 
 ```bash
 cp .env.example .env
@@ -90,8 +104,9 @@ cp .env.example .env
 ```
 
 `edge_server/config/edge_server.yaml` 中的 `password: "${AMR_MQTT_PASSWORD}"` 只是占位符，
-由 `ConfigManager::load()` 在启动时展开为同名环境变量的值。未设置时服务仍会启动，
-但会打印 warn 日志且 MQTT 连接失败。`.env` 已被 `.gitignore` 忽略，请勿提交。
+由 `ConfigManager::load()` 在启动时展开为同名环境变量的值。若未设置或仍是 `__CHANGE_ME__`，
+`run_edge_server.sh` 会直接拒绝启动——因为这个值会被 bootstrap 下发给 amr_agent，
+空密码会让 AMR 报 `CONNACK return code 4`（MQTT 认证失败）。`.env` 已被 `.gitignore` 忽略，请勿提交。
 
 ### 5.2 启动
 

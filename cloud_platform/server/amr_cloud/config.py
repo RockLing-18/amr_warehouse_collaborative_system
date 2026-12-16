@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     robot_offline_s: int = 15
     offline_timeout_s: int = 15
     traj_points: int = 300
+    # 轨迹采样间隔（毫秒）：位姿提频到 10 Hz 后，按位姿时刻节流，
+    # 避免 300 点窗口被压缩到几十秒；静止时也不重复记录同一点。
+    traj_sample_ms: int = 500
     map_max_mb: int = 50
     task_delivery_timeout_s: int = 30
     mqtt_host: str = "127.0.0.1"

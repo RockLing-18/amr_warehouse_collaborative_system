@@ -11,3 +11,11 @@ edge_server:
 
 map:
   path: "/opt/amr/data/amr_runtime/map"
+
+# 所有上报/重试定时器周期。缺省项沿用代码默认值；非法值（<=0）也会回退到默认。
+timing:
+  status_publish_interval_ms: 100   # 状态/位姿上报周期(ms)，100=10Hz；看板顺滑度主要看这项
+  register_interval_s: 5            # 未注册时的注册重试周期(s)
+  watchdog_interval_s: 1            # 组件状态看门狗周期(s)
+  component_stale_s: 3.0            # 组件状态超过该秒数未更新判为 ERROR
+  pending_flush_interval_s: 5       # 任务待报补发的刷新周期(s)

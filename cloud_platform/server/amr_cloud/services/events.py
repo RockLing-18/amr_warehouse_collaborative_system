@@ -65,6 +65,7 @@ class Runtime:
         self.alert_latest: dict[tuple, str] = {}
         self.robot_latest: dict[tuple, str] = {}
         self.trajectories: dict[tuple[str, str], list[dict]] = {}
+        self.traj_last: dict[tuple[str, str], str] = {}
         self.robot_persist: dict[tuple[str, str], dict] = {}
         self._delivery_tasks: dict[str, asyncio.Task] = {}
 
@@ -261,9 +262,15 @@ class Runtime:
                 self.robot_persist[key] = data
                 from .views import robot_view
                 views.append(robot_view(session.get(RobotSnapshot, (wid, robot_id)), self.settings))
-                traj = self.trajectories.setdefault(key, [])
-                traj.append({"x": data["x"], "y": data["y"], "yaw": data["yaw"], "t": data["updated_at"]})
-                del traj[:-self.settings.traj_points]
+                # 位姿提频到 10 Hz 后按位姿时刻节流采样，保持轨迹时间窗，
+                # 静止（位姿时刻未前进）时不重复追加。
+                sample_ms = getattr(self.settings, "traj_sample_ms", 500)
+                last_t = parse_time(self.traj_last.get(key))
+                if last_t is None or (parse_time(effective_updated) - last_t).total_seconds() * 1000 >= sample_ms:
+                    traj = self.trajectories.setdefault(key, [])
+                    traj.append({"x": data["x"], "y": data["y"], "yaw": data["yaw"], "t": data["updated_at"]})
+                    del traj[:-self.settings.traj_points]
+                    self.traj_last[key] = effective_updated
                 # 位姿恢复后消解 POSE_STALE。判据用 updated_at（AMR 上报时刻）而不是
                 # received_at：Edge 1 Hz 全量聚合会把未运行机器人的旧位姿反复重发，
                 # 只刷新 received_at 会把「位姿没动」误判成「数据已恢复」。

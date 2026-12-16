@@ -71,9 +71,42 @@ bool Bootstrap::loadLocalConfig(const std::string& cfgPath, BootstrapInfo& info)
             if(config["map"]["path"])
             {
                 info.map.path = config["map"]["path"].as<std::string>();
-                
+
                 if(!loadMapMetadata(info))
                     info.map.version = "";
+            }
+        }
+
+        // 所有上报/重试周期集中到 timing: 段；缺省或非法值沿用 TimingConfig 默认。
+        if(config["timing"])
+        {
+            auto timing = config["timing"];
+            if(timing["status_publish_interval_ms"])
+            {
+                int v = timing["status_publish_interval_ms"].as<int>();
+                if(v > 0) info.timing.status_publish_interval_ms = v;
+                else LOG_WARN("timing.status_publish_interval_ms <= 0, using default %d",
+                              info.timing.status_publish_interval_ms);
+            }
+            if(timing["register_interval_s"])
+            {
+                int v = timing["register_interval_s"].as<int>();
+                if(v > 0) info.timing.register_interval_s = v;
+            }
+            if(timing["watchdog_interval_s"])
+            {
+                int v = timing["watchdog_interval_s"].as<int>();
+                if(v > 0) info.timing.watchdog_interval_s = v;
+            }
+            if(timing["component_stale_s"])
+            {
+                double v = timing["component_stale_s"].as<double>();
+                if(v > 0) info.timing.component_stale_s = v;
+            }
+            if(timing["pending_flush_interval_s"])
+            {
+                int v = timing["pending_flush_interval_s"].as<int>();
+                if(v > 0) info.timing.pending_flush_interval_s = v;
             }
         }
 
@@ -94,6 +127,11 @@ bool Bootstrap::loadLocalConfig(const std::string& cfgPath, BootstrapInfo& info)
             m_robotId.c_str(),
             m_edgeHost.c_str(),
             m_edgePort);
+        LOG_INFO(
+            "timing: status_publish=%dms register=%ds watchdog=%ds stale=%.1fs pending_flush=%ds",
+            info.timing.status_publish_interval_ms, info.timing.register_interval_s,
+            info.timing.watchdog_interval_s, info.timing.component_stale_s,
+            info.timing.pending_flush_interval_s);
     }
     catch(const std::exception& e)
     {
