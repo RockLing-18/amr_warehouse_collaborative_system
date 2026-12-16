@@ -13,7 +13,7 @@ http:
 
 websocket:
   host: "0.0.0.0"
-  port: 9000
+  port: 9100
   protocol: "robotList-protocol"
 
 # ============================================================================
@@ -67,15 +67,15 @@ log:
 #           3) enroll_token 用完即可从环境变量撤掉。
 # ============================================================================
 cloud:
-  enable: false                      # 默认关闭；设为 true 才会创建第二条 MQTT 连接
-  api_base: "https://cloud.example.com"
+  enable: true                     # 默认关闭；设为 true 才会创建第二条 MQTT 连接
+  api_base: "http://192.168.8.211:9000"
   # 支持 ${VAR} 注入；为空时只有在 credential_file 已有有效凭据时才能启动公网链路。
   # 凭据轮换后若需重新 enroll，运维要重新发放此 token 并重启 Edge。
-  enroll_token: "${CLOUD_ENROLL_TOKEN}"
+  enroll_token: "rTohTrB2fnRsB-prgcNcvzSphY0pBvct-mNUDisa-l8"
   credential_file: "/opt/amr/data/edge_credentials.json"
   # 留空则由 CredentialStore 生成 UUID 并持久化到 credential_file，重启不变。
-  edge_instance_id: ""
-  display_name: ""
+  edge_instance_id: "warehouse_01"
+  display_name: "warehouse_01"
   edge_version: "3.0.0"
   data_dir: "/opt/amr/data"          # .incoming 临时下载目录的根
   tls_enable: true                   # 是否校验证书；仅本机自签调试可设 false，连接仍走 TLS
