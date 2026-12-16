@@ -319,6 +319,22 @@ async def alerts(request: Request, warehouse_id: str | None = None, level: str |
         return {"alerts": [runtime(request).alert_view(r) for r in rows], "unread_count": len(unread)}
 
 
+@router.post("/api/v1/alerts/{alert_id}/read")
+async def mark_alert_read(request: Request, alert_id: str, principal=Depends(require_operator)):
+    rt = runtime(request)
+    with db(request).session() as session:
+        row = session.get(Alert, alert_id)
+        if not row:
+            raise CloudError(404, "NOT_FOUND", "告警不存在")
+        if principal.warehouse_scope and principal.warehouse_scope != row.warehouse_id:
+            raise CloudError(403, "FORBIDDEN", "无权访问其他仓库的告警")
+        row.read = True
+        session.commit()
+        view = rt.alert_view(row)
+    await rt.hub.broadcast("alert", {"alert": view}, row.warehouse_id)
+    return view
+
+
 @router.post("/api/v1/edge/enroll")
 async def enroll(request: Request, body: EdgeEnrollRequest, authorization: str | None = Header(None)):
     return await request.app.state.enrollment.enroll((authorization or "").removeprefix("Bearer "), body)

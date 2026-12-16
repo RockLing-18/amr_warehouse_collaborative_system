@@ -2,7 +2,7 @@ import asyncio
 import json
 from datetime import timedelta
 
-from amr_cloud.db import Task
+from amr_cloud.db import Alert, Task
 from amr_cloud.timeutil import iso, utcnow
 
 
@@ -42,6 +42,55 @@ def test_mqtt_outbox_expiry(client, auth):
     assert topic == "warehouse/warehouse_01/task"
     assert command["op"] == "CREATE"
     assert properties.MessageExpiryInterval == 600
+
+
+def _seed_stale_alert(client, alert_id="stale-1", robot_id="amr_01"):
+    with client.app.state.db.session() as session:
+        session.add(Alert(alert_id=alert_id, warehouse_id="warehouse_01", level="warn",
+                          code="POSE_STALE", message=f"AMR {robot_id} 位姿数据已失联",
+                          robot_id=robot_id, created_at=iso()))
+        session.commit()
+
+
+def test_pose_stale_auto_resolves_on_fresh_pose(client, auth):
+    _seed_stale_alert(client)
+    payload = {"robots": [{"robot_id": "amr_01", "state": "IDLE", "battery": 100,
+                           "x": 1, "y": 2, "yaw": 0, "updated_at": iso()}]}
+    asyncio.run(client.app.state.runtime.handle_robots("warehouse_01", payload))
+    with client.app.state.db.session() as session:
+        assert session.get(Alert, "stale-1").read is True
+    assert client.get("/api/v1/alerts", headers=auth).json()["unread_count"] == 0
+
+
+def test_pose_stale_stays_unread_for_stale_pose(client, auth):
+    """Edge 全量重发旧位姿只刷新 received_at，不能误判为已恢复。"""
+    _seed_stale_alert(client)
+    payload = {"robots": [{"robot_id": "amr_01", "state": "OFFLINE", "battery": 100,
+                           "x": 1, "y": 2, "yaw": 0,
+                           "updated_at": iso(utcnow() - timedelta(minutes=2))}]}
+    asyncio.run(client.app.state.runtime.handle_robots("warehouse_01", payload))
+    with client.app.state.db.session() as session:
+        assert session.get(Alert, "stale-1").read is False
+
+
+def test_bogus_edge_timestamp_falls_back_and_resolves(client, auth):
+    """旧版 Edge 把毫秒当秒下发（年份溢出）时，Cloud 用接收时刻兜底并消解告警。"""
+    _seed_stale_alert(client)
+    payload = {"robots": [{"robot_id": "amr_01", "state": "IDLE", "battery": 100,
+                           "x": 1, "y": 2, "yaw": 0, "updated_at": "58946-01-01T00:00:00.000000Z"}]}
+    asyncio.run(client.app.state.runtime.handle_robots("warehouse_01", payload))
+    with client.app.state.db.session() as session:
+        row = session.get(Alert, "stale-1")
+        assert row.read is True
+    assert client.get("/api/v1/alerts", headers=auth).json()["unread_count"] == 0
+
+
+def test_mark_alert_read(client, auth):
+    _seed_stale_alert(client)
+    response = client.post("/api/v1/alerts/stale-1/read", headers=auth)
+    assert response.status_code == 200, response.text
+    assert response.json()["read"] is True
+    assert client.get("/api/v1/alerts", headers=auth).json()["unread_count"] == 0
 
 
 def test_topic_payload_mismatch_is_rejected(client):

@@ -19,7 +19,10 @@ function time(value: string): string { return new Date(value).toLocaleString('zh
         <p>{{ alert.message }}</p>
         <div class="alert-meta">{{ alert.code }} · {{ alert.warehouse_id }} · {{ time(alert.created_at) }}</div>
       </div>
-      <el-tag v-if="!alert.read" size="small" type="warning">未读</el-tag>
+      <div class="alert-actions">
+        <el-tag v-if="!alert.read" size="small" type="warning">未读</el-tag>
+        <el-button v-if="!alert.read" link type="primary" size="small" @click="dashboard.markAlertRead(alert.alert_id)">标为已读</el-button>
+      </div>
     </div>
   </el-drawer>
 </template>

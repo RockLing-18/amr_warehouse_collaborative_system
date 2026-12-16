@@ -97,9 +97,13 @@ export const useDashboardStore = defineStore('dashboard', () => {
         if (event.state === 'applied') void loadMap(event.warehouse_id)
         syncGeneration.value++
         break
-      case 'alert':
-        if (!alerts.value.some((item) => item.alert_id === event.alert.alert_id)) alerts.value.unshift(event.alert)
+      case 'alert': {
+        // 同一条告警可能以「已读」状态再次推送（位姿恢复自动消解），必须替换而不是忽略。
+        const index = alerts.value.findIndex((item) => item.alert_id === event.alert.alert_id)
+        if (index < 0) alerts.value.unshift(event.alert)
+        else alerts.value[index] = event.alert
         break
+      }
       case 'error':
         if (event.code === 'WS_SEQUENCE_GAP') void syncSnapshot()
         else if (event.code === 'UNAUTHORIZED') { connected.value = false; updateFallbackPolling() }
@@ -337,6 +341,17 @@ export const useDashboardStore = defineStore('dashboard', () => {
     return result
   }
 
+  async function markAlertRead(alertId: string): Promise<void> {
+    if (auth.isDemo) {
+      const alert = alerts.value.find((item) => item.alert_id === alertId)
+      if (alert) alert.read = true
+      return
+    }
+    const updated = await api.markAlertRead(alertId)
+    const index = alerts.value.findIndex((item) => item.alert_id === alertId)
+    if (index >= 0) alerts.value[index] = updated
+  }
+
   async function refreshConnection(): Promise<void> { await retry() }
 
   return {
@@ -344,7 +359,7 @@ export const useDashboardStore = defineStore('dashboard', () => {
     serverTime, connected, loading, loadingMore, submitting, error, nextCursor, syncGeneration,
     currentWarehouse, isOffline, isMapSyncing, writesBlocked, unreadCount,
     loadWarehouses, selectWarehouse, syncSnapshot, startDemo, stop, handleSocketEvent,
-    loadMoreTasks, createTask, cancelTask, refreshMap, mapVersions, uploadMap, activateMap,
+    loadMoreTasks, createTask, cancelTask, markAlertRead, refreshMap, mapVersions, uploadMap, activateMap,
     retry, clearError, refreshConnection,
   }
 })

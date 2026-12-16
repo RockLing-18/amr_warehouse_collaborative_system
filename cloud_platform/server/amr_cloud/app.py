@@ -104,7 +104,9 @@ async def maintenance(app: FastAPI) -> None:
             with db.session() as session:
                 rows = session.scalars(select(RobotSnapshot)).all()
                 for row in rows:
-                    if age_ms(row.received_at) > settings.robot_offline_s * 1000:
+                    # 用 AMR 上报时刻判定位姿陈旧，而不是 Cloud 收到 Edge 聚合帧的时刻：
+                    # Edge 1 Hz 全量推送会让未运行机器人的旧位姿也持续刷新 received_at。
+                    if age_ms(row.updated_at) > settings.robot_offline_s * 1000:
                         runtime.alert(row.warehouse_id, "POSE_STALE", f"AMR {row.robot_id} 位姿数据已失联", "warn", row.robot_id)
         except asyncio.CancelledError:
             raise

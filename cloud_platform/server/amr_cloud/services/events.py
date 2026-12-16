@@ -7,9 +7,10 @@ from datetime import timedelta
 from typing import Any
 
 from fastapi import WebSocket
+from sqlalchemy import select
 
 from ..db import Alert, Database, WarehouseEvent
-from ..timeutil import iso, utcnow
+from ..timeutil import age_ms, iso, parse_time, utcnow
 from .views import warehouse_view
 
 log = logging.getLogger("amr_cloud")
@@ -165,6 +166,23 @@ class Runtime:
         self.alert(wid, "REGISTER_CONFLICT", f"仓库 {wid} 注册冲突：实例 {incoming} 被现有实例 {current} 拒绝", "crit")
         await self.hub.broadcast("alert", {"alert": self._last_alert(wid)}, wid)
 
+    @staticmethod
+    def _effective_pose_time(raw: str | None, fallback: str) -> str:
+        """过滤非法/未来时间戳，避免旧版 Edge 的毫秒当秒错误污染位姿判据。"""
+        parsed = parse_time(raw)
+        if parsed is None or parsed > utcnow() + timedelta(minutes=5):
+            return fallback
+        return raw or fallback
+
+    def resolve_pose_stale(self, session, wid: str, robot_id: str) -> list[dict]:
+        """位姿恢复后消解该机器人未读的 POSE_STALE，返回更新后的告警供 WS 推送。"""
+        rows = session.scalars(select(Alert).where(
+            Alert.warehouse_id == wid, Alert.code == "POSE_STALE",
+            Alert.robot_id == robot_id, Alert.read.is_(False))).all()
+        for row in rows:
+            row.read = True
+        return [self.alert_view(row) for row in rows]
+
     def _last_alert(self, wid: str) -> dict:
         with self.db.session() as session:
             row = session.scalar(__import__("sqlalchemy").select(Alert).where(Alert.warehouse_id == wid).order_by(Alert.created_at.desc()).limit(1))
@@ -215,6 +233,7 @@ class Runtime:
         from ..db import RobotSnapshot, Warehouse
         now = iso()
         views = []
+        resolved_alerts: list[dict] = []
         with self.db.session() as session:
             warehouse = session.get(Warehouse, wid)
             if not warehouse:
@@ -224,15 +243,16 @@ class Runtime:
             for item in payload.get("robots", []):
                 robot_id = str(item["robot_id"])
                 key = (wid, robot_id)
+                effective_updated = self._effective_pose_time(item.get("updated_at"), now)
                 # Ignore delayed/out-of-order frames but allow a wall-clock-corrected frame.
-                if item.get("updated_at", "") < self.robot_latest.get(key, ""):
+                if effective_updated < self.robot_latest.get(key, ""):
                     continue
-                self.robot_latest[key] = item.get("updated_at", now)
+                self.robot_latest[key] = effective_updated
                 data = {"warehouse_id": wid, "robot_id": robot_id, "instance_id": item.get("instance_id", ""),
                         "state": item.get("state", "IDLE"), "battery": float(item.get("battery", 0)),
                         "is_charging": bool(item.get("is_charging", False)), "x": float(item["x"]), "y": float(item["y"]),
                         "yaw": float(item.get("yaw", 0)), "current_task_id": item.get("current_task_id"),
-                        "updated_at": item.get("updated_at") or now, "received_at": now}
+                        "updated_at": effective_updated, "received_at": now}
                 row = session.get(RobotSnapshot, (wid, robot_id))
                 if row:
                     for field, value in data.items(): setattr(row, field, value)
@@ -244,11 +264,18 @@ class Runtime:
                 traj = self.trajectories.setdefault(key, [])
                 traj.append({"x": data["x"], "y": data["y"], "yaw": data["yaw"], "t": data["updated_at"]})
                 del traj[:-self.settings.traj_points]
+                # 位姿恢复后消解 POSE_STALE。判据用 updated_at（AMR 上报时刻）而不是
+                # received_at：Edge 1 Hz 全量聚合会把未运行机器人的旧位姿反复重发，
+                # 只刷新 received_at 会把「位姿没动」误判成「数据已恢复」。
+                if age_ms(data["updated_at"]) <= self.settings.robot_offline_s * 1000:
+                    resolved_alerts.extend(self.resolve_pose_stale(session, wid, robot_id))
                 if data["battery"] < 20:
                     self.alert(wid, "ROBOT_LOW_BATTERY", f"AMR {robot_id} 电量 {data['battery']:.0f}%", "warn", robot_id)
             session.commit()
         if views:
             await self.hub.broadcast("robot_delta", {"warehouse_id": wid, "robots": views, "sent_at": payload.get("sent_at") or now}, wid)
+        for alert in resolved_alerts:
+            await self.hub.broadcast("alert", {"alert": alert}, wid)
 
     async def handle_task_status(self, wid: str, payload: dict) -> None:
         from ..db import Task, TaskEvent

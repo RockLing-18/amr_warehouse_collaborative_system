@@ -102,7 +102,12 @@ bool MessageCodec::decodeRobotRunningStatus(const std::string& payload, RobotRun
         }
 
         status.robot_id = root["robot_id"].get<std::string>();
-        status.timestamp = root["timestamp"].get<uint64_t>();
+        const uint64_t rawTimestamp = root["timestamp"].get<uint64_t>();
+        // AMR 上报毫秒时间戳，但 RobotRunningStatus.timestamp 全仓按秒使用：
+        // edge_server_app 的超时判据是 (now秒 - timestamp > N秒)，
+        // cloud/PoseAggregator 用 utcIsoFromSeconds 转成 ISO。
+        // 毫秒直接当秒会得到 5 位年份的非法时间，位姿陈旧判据随之失效。
+        status.timestamp = rawTimestamp > 1000000000000ULL ? rawTimestamp / 1000 : rawTimestamp;
         status.state = RobotStateFromString(root["state"].get<std::string>());
         status.online = true;
         status.battery = root.value("battery", 0.0);

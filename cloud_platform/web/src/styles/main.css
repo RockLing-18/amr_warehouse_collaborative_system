@@ -145,6 +145,7 @@ button { font: inherit; }
 .alert-content { min-width: 0; flex: 1; }
 .alert-content p { margin: 0 0 3px; }
 .alert-meta { color: var(--faint); font-size: 11px; }
+.alert-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .version-item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--border); }
 .version-item:last-child { border-bottom: 0; }
 .version-info { flex: 1; min-width: 0; }

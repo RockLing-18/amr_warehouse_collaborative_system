@@ -454,6 +454,36 @@ paths:
                     items: { $ref: "#/components/schemas/Alert" }
                   unread_count: { type: integer }
 
+  /api/v1/alerts/{alert_id}/read:
+    post:
+      tags: [alert]
+      summary: 将告警标为已读
+      description: |
+        需要管理员会话与 CSRF Token（X-CSRF-Token）。成功后通过 `/ws/dashboard`
+        广播 `alert` 事件（同一 `alert_id`，`read=true`），Web 端据此移除机器人列表角标。
+        POSE_STALE 在位姿恢复时由 Cloud 自动标为已读，无需调用此接口。
+      parameters:
+        - name: alert_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: 已读后的告警对象
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Alert" }
+        "403":
+          description: 只读分享会话或越权
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404":
+          description: 告警不存在
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
   /api/v1/edge/enroll:
     post:
       tags: [edge]

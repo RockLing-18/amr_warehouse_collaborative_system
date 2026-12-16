@@ -820,6 +820,8 @@ sequenceDiagram
 
 > 为什么全量：10 台 × ~200 B ≈ 2 KB/s，带宽可忽略；增量需要维护"上一帧"状态机，出错就是"某台车永远停在旧位置"。V3 选简单且自愈的那条。
 
+> **时间戳单位（2026-12-15 修正）**：`RobotRunningStatus.timestamp` 在 Edge 全仓按**秒**使用（`edge_server_app` 超时判据、`PoseAggregator::utcIsoFromSeconds`）。AMR 本地状态消息里的 `timestamp` 是**毫秒**，Edge 解码时必须 `/1000` 归一化；否则 `updated_at` 会变成 5 位年份的非法 ISO，Cloud 侧位姿陈旧判据失效。Cloud 额外做兜底：解析失败或时间超过 `server_time + 5 min` 时用 `received_at` 作为位姿时刻。
+
 **1 Hz 化改造清单（V3 范围内）**：
 
 | # | 改动 | 文件 | 成本 | 备注 |
@@ -1243,7 +1245,7 @@ Alembic 迁移同一套脚本。**切之前要处理的 4 个方言差异**（�
 
 | 项 | 默认约定 |
 | --- | --- |
-| 告警规则表 | 触发条件：Edge 离线、位姿龄 > 15 s、任务 `DELIVERY_UNKNOWN`、AMR `LOW_ENTERED`、地图版本冲突、broker 断连；级别 `info/warn/critical`；同条件 60 s 内去重；未读计数只在内存、不落库。M3 实现 |
+| 告警规则表 | 触发条件：Edge 离线、位姿龄 > 15 s、任务 `DELIVERY_UNKNOWN`、AMR `LOW_ENTERED`、地图版本冲突、broker 断连；级别 `info/warn/critical`；同条件 60 s 内去重；告警落 `cloud_alert` 表（含 `read` 字段）。**位姿龄按 AMR 上报时刻 `updated_at` 计算，不按 Cloud 收到 Edge 1 Hz 聚合帧的时刻 `received_at`**——否则未运行机器人的旧位姿被反复重发会伪装成新鲜数据。`POSE_STALE` 在收到新鲜位姿时由 Cloud 自动标已读并通过 WS 推送 `alert{read:true}` 消解角标；其他告警可经 `POST /api/v1/alerts/{alert_id}/read` 手动标已读。M3 实现 |
 | 诊断包 | Cloud 一键导出 zip：最近 1000 条日志 + 注册表快照 + 各仓心跳龄 / 位姿龄 + 脱敏配置；**不含 MQTT 凭据**。`POST /api/v1/edge/diagnostics` 的可选实现属 M3 |
 | 数据保留与备份 | `cloud_warehouse_event` 90 天、任务记录 180 天、告警 30 天；位姿历史不落库；SQLite 每周备份一次、保留最近 4 份。地图版本仍保留 24 h（见 §7.5.1） |
 | 本地开发种子数据 | 提供 `scripts/seed_dev.py`：2 个假仓库 + 6 台 AMR + 3 条任务 + 1 Hz 模拟位姿；仅在 `CLOUD_DEV_MOCK=true` 时生效，生产环境检测到该开关直接拒绝启动 |

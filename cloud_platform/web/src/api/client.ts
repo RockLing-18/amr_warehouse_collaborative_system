@@ -136,6 +136,10 @@ export class ApiClient {
     return this.request('/alerts', {}, { warehouse_id: warehouseId, unread_only: unreadOnly, limit: 100 })
   }
 
+  markAlertRead(alertId: string): Promise<Alert> {
+    return this.request(`/alerts/${encodeURIComponent(alertId)}/read`, { method: 'POST' })
+  }
+
   mapImageUrl(warehouseId: string): string {
     return buildUrl(`/warehouses/${encodeURIComponent(warehouseId)}/map/image.png`)
   }
