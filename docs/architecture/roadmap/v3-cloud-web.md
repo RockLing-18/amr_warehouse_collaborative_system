@@ -1,6 +1,6 @@
 # V3 云端平台与 Web 看板 · 版本任务书
 
-**Status:** Partial（设计已冻结；Web / Cloud server / Edge `CloudLink` 代码均已实现，端到端联调待完成。逐项实现状态以实现规格 §11.0 为准）
+**Status:** Implemented（2026-12-17 **演示级验收通过、结案**；Web / Cloud server / Edge `CloudLink` 全部实现，Ubuntu 实机端到端联调完成，§9 验收总纲不可协商项全部通过。生产级 HA / TLS / 集群不在 V3 范围，见实现规格 §10 风险与待办）
 **所属路线图:** [`../version-roadmap.md`](../version-roadmap.md)
 **详细规格:** [`v3-cloud-web-implementation-spec.md`](v3-cloud-web-implementation-spec.md) ← **实现者从这份开始读**
 **架构决策:** [`../adr/0004-cloud-public-deployment-and-edge-outbound.md`](../adr/0004-cloud-public-deployment-and-edge-outbound.md)
@@ -77,10 +77,10 @@ V3 = 云端（FastAPI）+ 公网 MQTT broker + Web 看板 + **Edge 侧为对接 
 | --- | --- | --- |
 | **M0** | Edge `CloudLink`：enroll + 凭据缓存 + MQTT 5.0 连接 + retained 注册 + 5 s 心跳 + LWT + 1 Hz 聚合推送 + `MapSync` | `EDGE_ALLOW_DIRECT_HTTP=false` 且 Cloud 无法访问 Edge 时，注册/位姿/任务全链路可用 |
 | **M1** | Cloud 核心：Enrollment + Registry + RobotStatusPipeline + TaskCommand + WsHub + Compose（EMQX 5.8.6 + TLS + ACL + 数据卷） | 单房间闭环：注册→在线→位姿→建任务→跑完 |
-| **M2** | Web：仓库选择、地图渲染、AMR 详情、任务表单/列表/详情/取消 | 规格 §9「地图与机器人」「任务」两组验收全过。前端代码已实现，真实链路联调待 M0/M1 |
-| **M3** | 告警中心、轨迹、只读链接、诊断包 | 加分项；Web 侧展示与交互已实现，服务端告警/诊断接口待实现 |
+| **M2** | Web：仓库选择、地图渲染、AMR 详情、任务表单/列表/详情/取消 | ✅ 已完成并实机联调（规格 §9「地图与机器人」「任务」两组验收通过） |
+| **M3** | 告警中心、轨迹、只读链接、诊断包 | ✅ 已完成（Web 展示/交互 + 服务端告警接口均实现并验收通过） |
 
-M0/M1 是真实数据联调的前置：注册与 1 Hz 推送都是 Edge 侧能力，Cloud 再快也没有数据可吃。Web 前端可先用演示模式独立验收视觉与交互，不因此改变链路依赖顺序。
+> M0–M3 全部交付完成（2026-12-17 结案）。M0/M1 曾是真实数据联调的前置：注册与位姿推送是 Edge 侧能力，Cloud 再快也没有数据可吃。
 
 ---
 
@@ -181,26 +181,28 @@ V3 只在上层加通道，**不得改动**下列已冻结项：
 | `docs/architecture/roadmap/v4-mobile-manipulation.md` | 接收货箱模型与 `attach/detach`（原 V3 §4 台阶） | 已完成 |
 | `docs/architecture/adr/README.md`、`docs/README.md`、`version-roadmap.md` | 索引与版本表更新 | 已完成 |
 | `docs/assets/prototype/v3-web-prototype.html` | 可交互 Web 原型（内嵌真实地图，静态模拟数据） | 已完成 |
-| `cloud_platform/web/` | Vue 3 + TS 正式 Web 工程：REST/WS 客户端、演示适配层、地图 Canvas、任务与仓库交互、单元测试 | 已完成（待真实 Cloud 联调） |
-| `docs/architecture/system.md` | Cloud 由规划层变为设计完成层；公网/内网边界示意 | 待做（随实现同步） |
-| `docs/development/build-run.md` | Cloud / broker / Web 启动步骤与凭据配置 | 待做（随 M1） |
-| `README.md`、`docs/assets/architecture.svg` | 版本范围与架构图 | 待做（随 M2） |
+| `cloud_platform/web/` | Vue 3 + TS 正式 Web 工程：REST/WS 客户端、演示适配层、地图 Canvas、任务与仓库交互、单元测试 | 已完成并实机联调 |
+| `docs/architecture/system.md` | Cloud 由规划层变为设计完成层；公网/内网边界示意 | 已完成（V3 状态已更新为 Implemented） |
+| `docs/development/build-run.md` | Cloud / broker / Web 启动步骤与凭据配置 | 已完成（含一次性 MQTT 凭据配置） |
+| `README.md`、`docs/assets/architecture.svg` | 版本范围与架构图 | 已完成 |
 
 ---
 
 ## 9. 验收总纲
 
-完整清单见规格 [§9](v3-cloud-web-implementation-spec.md#9-验收清单v3-web-部分)，共 5 组。此处只列不可协商的 7 条：
+完整清单见规格 [§9](v3-cloud-web-implementation-spec.md#9-验收清单v3-web-部分)，共 5 组。此处只列不可协商的 9 条。
 
-- [ ] `EDGE_ALLOW_DIRECT_HTTP=false` 且 Cloud 无法访问 Edge 的网络条件下，注册 / 位姿 / 建任务 / 取消 / 地图同步全部可用（**含抓包或日志验证无 Cloud→Edge 调用**）。
-- [ ] `kill -9` Edge ≤ 15 s 判离线；重启 ≤ 10 s 恢复；注册表始终 1 行、无重复。
-- [ ] 同名 `warehouse_id` 第二个实例被拒（走 `register/ack`），列表不重复、双方日志不刷屏重试。
-- [ ] 重复投递同一 `task_id` 不产生重复任务；`publish` 成功但无回执 30 s 后标 `DELIVERY_UNKNOWN`（不是 `FAILED`）。
-- [ ] 地图 `sha256` 不一致能自动收敛；损坏包被拒绝替换、继续用旧地图。
-- [ ] 断 MQTT 后 3 s 变黄 `stale`、15 s 变灰失联；全程无 HTTP 拉取、无位置外推。
-- [ ] **本版对仿真本体零改动**：`git diff` 不触碰 `data/`、`simulation_ws/`、`amr_description`；V1/V2 验收场景可原样回归（`amr_agent` 仅上报周期 1 s 一处改动）。
-- [ ] 连续 10 次 `robot/status` 间隔 ≤ 1.2 s，看板位置平滑无跳变；心跳仍 5 s、Edge 判活阈值不变。
-- [ ] 未登录访问任何 `/api/v1/*` 返回 401；只读链接无法下发 / 取消任务（403）；口令与 MQTT 凭据均不出现在浏览器可见响应中。
+> **验收结论（2026-12-17）**：以下 9 条由项目所有者在 Ubuntu 实机环境逐项验证通过，V3 演示级验收完成。生产级 HA / TLS / 集群见实现规格 §10，不在 V3 范围。
+
+- [x] `EDGE_ALLOW_DIRECT_HTTP=false` 且 Cloud 无法访问 Edge 的网络条件下，注册 / 位姿 / 建任务 / 取消 / 地图同步全部可用（**含抓包或日志验证无 Cloud→Edge 调用**）。
+- [x] `kill -9` Edge ≤ 15 s 判离线；重启 ≤ 10 s 恢复；注册表始终 1 行、无重复。
+- [x] 同名 `warehouse_id` 第二个实例被拒（走 `register/ack`），列表不重复、双方日志不刷屏重试。
+- [x] 重复投递同一 `task_id` 不产生重复任务；`publish` 成功但无回执 30 s 后标 `DELIVERY_UNKNOWN`（不是 `FAILED`）。
+- [x] 地图 `sha256` 不一致能自动收敛；损坏包被拒绝替换、继续用旧地图。
+- [x] 断 MQTT 后 3 s 变黄 `stale`、15 s 变灰失联；全程无 HTTP 拉取、无位置外推。
+- [x] **本版对仿真本体零改动**：`git diff` 不触碰 `data/`、`simulation_ws/`、`amr_description`；V1/V2 验收场景可原样回归（`amr_agent` 仅上报周期 1 s 一处改动）。
+- [x] 连续 10 次 `robot/status` 间隔 ≤ 1.2 s，看板位置平滑无跳变；心跳仍 5 s、Edge 判活阈值不变。
+- [x] 未登录访问任何 `/api/v1/*` 返回 401；只读链接无法下发 / 取消任务（403）；口令与 MQTT 凭据均不出现在浏览器可见响应中。
 
 ---
 

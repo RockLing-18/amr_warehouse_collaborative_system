@@ -5,7 +5,7 @@
 **项目名称：** AMR 云边协同多机器人协调系统
 **英文名称：** Warehouse AMR Cloud-Edge Collaborative System
 **文档版本：** V0.21
-**当前开发基线：** V1（已交付）→ V2（已实现）→ V3（设计已冻结，待实现）；V0.21 基线日期 2026-12-08
+**当前开发基线：** V1（已交付）→ V2（已实现）→ V3（**已实现，2026-12-17 演示级验收通过并结案**）；V0.21 基线日期 2026-12-08
 **文档状态：** Draft（V1 已按代码基线校对；**V2 需求已于 2026-11-20 正式纳入**；**V2 窄道路权 8 项定案已于 2026-11-22 同步为 V0.20**；**V3 云端与 Web 需求已于 2026-12-08 纳入，见 8.4 与 `interface-contract.md` §9**）
 **最后更新：** 2026-12-08
 **运行环境：** Ubuntu 22.04、ROS2 Humble、Gazebo 11
@@ -1280,9 +1280,9 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 * 考虑任务优先级、机器人可用性和任务执行结果。
 * 根据实际需求逐步引入更复杂的调度策略。
 
-### 8.4 管理界面与数据平台（**V3 已正式立项**）
+### 8.4 管理界面与数据平台（**V3 已实现并结案**）
 
-> 2026-12-08 项目所有者确认 V3 需求与系统框架，本主题由「规划」转为**设计已冻结、待实现**；同日确认 **V3 只做「公网 Cloud Platform + Web 看板」**，货箱物理挂载整体移交 V4。需求与实现规格见 [`v3-cloud-web-implementation-spec.md`](../architecture/roadmap/v3-cloud-web-implementation-spec.md)，版本边界见 [`v3-cloud-web.md`](../architecture/roadmap/v3-cloud-web.md)，链路方向决策见 [ADR-0004](../architecture/adr/0004-cloud-public-deployment-and-edge-outbound.md)，跨公网接口格式见 `interface-contract.md` §9。
+> 2026-12-08 项目所有者确认 V3 需求与系统框架，本主题由「规划」转为「设计已冻结」；**2026-12-17 Ubuntu 实机端到端验收通过，V3 演示级结案**。同日确认 **V3 只做「公网 Cloud Platform + Web 看板」**，货箱物理挂载整体移交 V4。需求与实现规格见 [`v3-cloud-web-implementation-spec.md`](../architecture/roadmap/v3-cloud-web-implementation-spec.md)，版本边界见 [`v3-cloud-web.md`](../architecture/roadmap/v3-cloud-web.md)，链路方向决策见 [ADR-0004](../architecture/adr/0004-cloud-public-deployment-and-edge-outbound.md)，跨公网接口格式见 `interface-contract.md` §9。
 
 **V3 范围内（Must）**
 
@@ -1345,7 +1345,7 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 
 ### 10.1 当前版本基线
 
-V1 已交付、V2 已实现；当前处于 **V3 开发前设计冻结阶段**（V3 需求与系统框架已于 2026-12-08 确认）。
+V1 已交付、V2 已实现、V3 **已实现并于 2026-12-17 演示级验收通过、结案**（V3 需求与系统框架于 2026-12-08 确认，云端平台 + Web 看板全部落地；生产级 HA/TLS/集群不在 V3 范围）。
 
 只有明确标记为 V1 的 Must 需求才是 V1 必须完成的核心交付项；V1 完成定义见 10.3。
 

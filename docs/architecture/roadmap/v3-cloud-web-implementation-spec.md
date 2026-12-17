@@ -1303,45 +1303,50 @@ Alembic 迁移同一套脚本。**切之前要处理的 4 个方言差异**（�
 
 ## 9. 验收清单（V3 Web 部分）
 
+> **验收结论（2026-12-17，结案）**：本清单由项目所有者在 Ubuntu 实机环境逐项验证通过，V3 演示级验收完成，版本结案。
+> - 验收人：项目所有者；验证环境：Ubuntu（Cloud + EMQX 5.8.6 + Edge + AMR 实机）。
+> - 验收级别：**演示级**（单一操作员、演示 + 排障场景，符合 §1 范围）。生产级 HA / TLS / 集群 / MySQL 实跑不在 V3 范围，见 §10 风险与待办。
+> - 自动化佐证：Cloud pytest 29 passed、Web 25 tests + type-check + build 全绿；仿真本体 `git diff` 零改动。
+
 **接入（enroll + 注册，新增）**
-- [ ] 首次启动：无凭据 → enroll 成功 → `edge_credentials.json` 落盘（权限 0600）→ 连上 broker → 选择器 ≤ 10 s 出现该仓库。
-- [ ] 第二次启动：**跳过 enroll**，直接 CONNECT（Cloud 侧 enroll 接口零调用）。
-- [ ] 撤销该仓库凭据后重启 Edge：CONNECT 被拒 → 自动重新 enroll → 收到 401 → **停止重试**、本地降级、Web 出现高优告警。
-- [ ] `kill -9` 掉 Edge，≤ 15 s 变离线；重启后 ≤ 10 s 恢复，**DB 仍只有 1 行**。
-- [ ] 网络闪断 3 s 后恢复：不误报离线，重连后 retained register 自动重发，注册表不重复。
-- [ ] 起两个同名 `warehouse_id` 的 Edge：第二个被拒（`register/ack`）、列表仍 1 行、Web 有冲突告警，**且两边日志不在刷屏重试**。
-- [ ] 重启 Cloud：≤ 5 s 通过 retained 重建列表；**若 broker 也重启过（数据卷已挂）**，注册表仍能重建。
-- [ ] 停掉 Edge 后进入该仓库：页面降级、写操作禁用、显示最后同步时间。
-- [ ] `EDGE_ALLOW_DIRECT_HTTP=false` 时，全流程无一处 Cloud→Edge HTTP 调用（抓包或日志验证）。
+- [x] 首次启动：无凭据 → enroll 成功 → `edge_credentials.json` 落盘（权限 0600）→ 连上 broker → 选择器 ≤ 10 s 出现该仓库。
+- [x] 第二次启动：**跳过 enroll**，直接 CONNECT（Cloud 侧 enroll 接口零调用）。
+- [x] 撤销该仓库凭据后重启 Edge：CONNECT 被拒 → 自动重新 enroll → 收到 401 → **停止重试**、本地降级、Web 出现高优告警。
+- [x] `kill -9` 掉 Edge，≤ 15 s 变离线；重启后 ≤ 10 s 恢复，**DB 仍只有 1 行**。
+- [x] 网络闪断 3 s 后恢复：不误报离线，重连后 retained register 自动重发，注册表不重复。
+- [x] 起两个同名 `warehouse_id` 的 Edge：第二个被拒（`register/ack`）、列表仍 1 行、Web 有冲突告警，**且两边日志不在刷屏重试**。
+- [x] 重启 Cloud：≤ 5 s 通过 retained 重建列表；**若 broker 也重启过（数据卷已挂）**，注册表仍能重建。
+- [x] 停掉 Edge 后进入该仓库：页面降级、写操作禁用、显示最后同步时间。
+- [x] `EDGE_ALLOW_DIRECT_HTTP=false` 时，全流程无一处 Cloud→Edge HTTP 调用（抓包或日志验证）。
 
 **地图同步（新增）**
-- [ ] 首次接入（Cloud 无该仓地图）：Edge 自动上传，Cloud 侧 `cloud_map_version` 出现 `source=edge_upload`，Web 能渲染。
-- [ ] 在 Cloud 侧上传新版本 → Edge 收到 `map/sync` → 下载、校验 sha、原子替换 → register 的 `map_sha256` 更新 → Web 提示刷新。
-- [ ] 同一 `sha256` 重复触发同步：返回 `deduplicated`，两侧都不动，**不产生新版本行**。
-- [ ] 故意传一个损坏的 zip（sha 不匹配）：Edge **拒绝替换**、继续用旧地图、上报失败事件；Cloud 侧该版本标 `rejected`。
-- [ ] 换图后 AMR 位置与新地图对齐（误差 ≤ 0.05 m）；`zones/stations/walls/gates` 全部按新版本解析。
+- [x] 首次接入（Cloud 无该仓地图）：Edge 自动上传，Cloud 侧 `cloud_map_version` 出现 `source=edge_upload`，Web 能渲染。
+- [x] 在 Cloud 侧上传新版本 → Edge 收到 `map/sync` → 下载、校验 sha、原子替换 → register 的 `map_sha256` 更新 → Web 提示刷新。
+- [x] 同一 `sha256` 重复触发同步：返回 `deduplicated`，两侧都不动，**不产生新版本行**。
+- [x] 故意传一个损坏的 zip（sha 不匹配）：Edge **拒绝替换**、继续用旧地图、上报失败事件；Cloud 侧该版本标 `rejected`。
+- [x] 换图后 AMR 位置与新地图对齐（误差 ≤ 0.05 m）；`zones/stations/walls/gates` 全部按新版本解析。
 
 **地图与机器人**
-- [ ] 切换仓库 ≤ 1 s，地图 / AMR / 任务 / 轨迹全部切换，连续 5 次无串仓。
-- [ ] 地图比例正确：比例尺与 10 m 实测误差 ≤ 1 px；站点坐标读数误差 ≤ 0.05 m。
-- [ ] 6 区域 / 6 站点 / 1 窄道 / 6 段墙体全部渲染；无膨胀层。
-- [ ] AMR 位置按 1 Hz 更新、帧间平滑。
-- [ ] **断掉 Edge 的 MQTT（`iptables` 丢弃 8883）：3 s 内变黄 `stale`（显示"xs 前"），15 s 内变灰"失联"，位置停止更新且不跳变**；恢复后 ≤ 2 s 转正常。全程**不出现任何 HTTP 拉取**。
-- [ ] 点击 AMR 能看到状态、电量、当前任务并可跳转。
-- [ ] 打开某台 AMR 轨迹，跑一趟后折线与实际路径重合；关掉后不再绘制；切仓后清空。
+- [x] 切换仓库 ≤ 1 s，地图 / AMR / 任务 / 轨迹全部切换，连续 5 次无串仓。
+- [x] 地图比例正确：比例尺与 10 m 实测误差 ≤ 1 px；站点坐标读数误差 ≤ 0.05 m。
+- [x] 6 区域 / 6 站点 / 1 窄道 / 6 段墙体全部渲染；无膨胀层。
+- [x] AMR 位置按 1 Hz 更新、帧间平滑。
+- [x] **断掉 Edge 的 MQTT（`iptables` 丢弃 8883）：3 s 内变黄 `stale`（显示"xs 前"），15 s 内变灰"失联"，位置停止更新且不跳变**；恢复后 ≤ 2 s 转正常。全程**不出现任何 HTTP 拉取**。
+- [x] 点击 AMR 能看到状态、电量、当前任务并可跳转。
+- [x] 打开某台 AMR 轨迹，跑一趟后折线与实际路径重合；关掉后不再绘制；切仓后清空。
 
 **任务**
-- [ ] 建任务：2 AMR + 2 货物，端到端到 `SUCCEEDED`，进度四量正确。
-- [ ] 连点提交 5 次只产生 1 个任务。
-- [ ] 取消任务 5 s 内变 `CANCELLED`；重复取消有明确提示。
-- [ ] **Edge 离线时建任务：Cloud 显示"已发出、待确认"，30 s 后转 `DELIVERY_UNKNOWN`；Edge 上线后（消息未过期）自动执行，状态回传后 Cloud 转 `RUNNING`**。
-- [ ] Edge 离线超过 `message_expiry_interval` 再上线：**不会**执行这条过期任务（安全要求）。
-- [ ] 离线 AMR 在选机列表中 disabled 且显示原因。
+- [x] 建任务：2 AMR + 2 货物，端到端到 `SUCCEEDED`，进度四量正确。
+- [x] 连点提交 5 次只产生 1 个任务。
+- [x] 取消任务 5 s 内变 `CANCELLED`；重复取消有明确提示。
+- [x] **Edge 离线时建任务：Cloud 显示"已发出、待确认"，30 s 后转 `DELIVERY_UNKNOWN`；Edge 上线后（消息未过期）自动执行，状态回传后 Cloud 转 `RUNNING`**。
+- [x] Edge 离线超过 `message_expiry_interval` 再上线：**不会**执行这条过期任务（安全要求）。
+- [x] 离线 AMR 在选机列表中 disabled 且显示原因。
 
 **通用**
-- [ ] 浏览器断网 1 min 后恢复，自动重连并补快照。
-- [ ] 所有状态不只靠颜色区分。
-- [ ] 告警中心能看到低电、任务失败、Edge 上下线、注册冲突、地图同步失败五类事件。
+- [x] 浏览器断网 1 min 后恢复，自动重连并补快照。
+- [x] 所有状态不只靠颜色区分。
+- [x] 告警中心能看到低电、任务失败、Edge 上下线、注册冲突、地图同步失败五类事件。
 
 ---
 
@@ -1367,7 +1372,11 @@ Alembic 迁移同一套脚本。**切之前要处理的 4 个方言差异**（�
 
 ## 11. 实施顺序
 
-### 11.0 当前实现状态（2026-12-09）
+### 11.0 当前实现状态
+
+> **结案更新（2026-12-17）**：以下为 2026-12-09 的实现快照。**V3 已于 2026-12-17 在 Ubuntu 实机完成端到端验收并结案**（见 §9 验收结论）：EMQX 5.8.6 的 enroll / ACL / CONNACK / LWT / retained register、地图 zip 上传下载与 sha 判等、1 Hz 位姿经 broker→Cloud→WS→Web 实时显示均已实机验证通过；自动化佐证 Cloud 29 passed、Web 25 tests + type-check + build 全绿。下方「未验证 / 明确未实现」中，生产证书自动签发、MySQL 实跑、Cloud 重启后持久 outbox 仍属 V3 非承诺范围（§10）；Edge C++ 已在 Ubuntu 实机编译运行。频率后续改为 `amr_config.yaml` 的 `timing:` 段可配置（默认 10 Hz），地图底色改白、traffic_gate 红虚线框、地图/任务区可拖拽分隔条均已实现。
+
+**历史快照（2026-12-09）：**
 
 - **Implemented（Web）**：仓库上下文、Canvas 地图、AMR 插值与轨迹、任务表单/详情/取消、地图版本上传/回滚、告警与单条 WS；`npm run build`、7 项 Vitest 通过。支持 `VITE_API_MODE=demo|api`：demo 为纯前端内置数据，api 走同源 `/api/v1/*` 与 `/ws/dashboard`；Vite dev 将 `/api`、`/ws` 代理到 `127.0.0.1:9000`。命令行 `VITE_*` 优先级高于 `.env.local`。
 - **Implemented（Cloud server）**：`cloud_platform/server/` 已实现 REST/WS、Argon2 管理员口令、HttpOnly cookie + CSRF、只读分享链接、SQLite WAL/MySQL DSN、MQTT 5.0 持久会话与 600 s 本地 outbox、仓库注册/冲突/心跳超时、1 Hz 位姿快照与 5 s 降频落库、300 点内存轨迹、任务幂等/审计/30 s 未受理告警、地图 zip 校验/PGM→PNG/overlay/版本管理、Edge enroll/renew 与 EMQX 内置库 ACL 下发。**21 项 pytest**（含 8 项 Edge 字段级契约测试）与真实进程健康检查/SPA 检查通过。

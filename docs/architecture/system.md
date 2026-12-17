@@ -62,6 +62,6 @@ architecture-beta
 
 - V1：Edge Server、Edge MQTT、AMR（`amr_agent`、`amr_behavior_manager`、`amr_navigation`）、Simulation。
 - V2/Implemented：`amr_power_manager`、内嵌于 `amr_behavior_manager` 的 V2 路权逻辑 `TrafficGate`（不设独立模块）。
-- V3/Planned：Cloud Platform、Cloud MQTT、只读 Web 看板。
+- V3/Implemented（2026-12-17 结案）：Cloud Platform、Cloud MQTT、Web 看板（含读写操作，非只读）。
 
 V1/V2 任务通过 Edge 侧任务注入完成闭环；V3 增加 Cloud MQTT 任务入口。
