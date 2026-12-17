@@ -167,12 +167,26 @@ button { font: inherit; }
   .main-column, .side-column { min-height: 0; }
   .card-header, .task-note, .state-legend { flex: none; }
 
-  .main-column > .card:first-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .main-column { gap: 8px; }
+  .map-card { flex: 0 0 var(--map-basis, 58%); min-height: 0; display: flex; flex-direction: column; }
   .map-wrap { flex: 1; min-height: 0; }
-  .map-canvas { height: 100%; min-height: 240px; }
+  .map-canvas { height: 100%; min-height: 0; }
+
+  .task-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .task-scroll { flex: 1; min-height: 0; max-height: none; overflow: auto; }
+  .task-card > .card-header, .task-card > .task-note { flex: none; }
 
   .side-column > .card:first-child { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .robot-list { flex: 1; min-height: 0; overflow-y: auto; }
 
-  .task-scroll { max-height: 34vh; overflow: auto; }
+  /* 可拖拽分隔条：夹在地图卡片与任务卡片之间，调整两者高度占比。 */
+  .pane-splitter { flex: none; height: 14px; cursor: row-resize; display: grid; place-items: center; position: relative; user-select: none; }
+  .pane-splitter::before { content: ''; position: absolute; left: 6px; right: 6px; top: 50%; height: 1px; background: var(--border); }
+  .pane-splitter-grip { width: 46px; height: 5px; border-radius: 3px; background: var(--faint); position: relative; transition: background .15s; }
+  .pane-splitter:hover .pane-splitter-grip, .resizing .pane-splitter-grip { background: var(--primary); }
+  .resizing { cursor: row-resize; }
+  .resizing .map-canvas { pointer-events: none; }
 }
+
+/* 小屏（<=960px）不需要分隔条：仍走单列自然高度 + 页面滚动。 */
+@media (max-width: 960px) { .pane-splitter { display: none; } }

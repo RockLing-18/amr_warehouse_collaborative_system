@@ -28,7 +28,49 @@ const showTrajectory = ref(false)
 const layers = ref({ zones: true, stations: true, labels: true, trails: true })
 const stateFilter = ref('')
 const mapRef = ref<InstanceType<typeof MapCanvas>>()
+const mainColumnRef = ref<HTMLElement>()
 const coordinates = ref({ x: 0, y: 0 })
+
+// 地图 / 任务区可拖拽分隔：mapBasis 是地图卡片占主列可用高度的百分比。
+// 往下拖 → 地图变高、任务变矮；往上拖 → 地图变矮、任务变高。比例持久化，适配不同尺寸的地图。
+const SPLIT_KEY = 'amr-dashboard-map-basis'
+const SPLIT_DEFAULT = 58
+const SPLIT_MIN = 25
+const SPLIT_MAX = 85
+const mapBasis = ref(SPLIT_DEFAULT)
+const resizing = ref(false)
+let dragStartY = 0
+let dragStartBasis = 0
+
+function loadMapBasis(): void {
+  const raw = Number(localStorage.getItem(SPLIT_KEY))
+  if (Number.isFinite(raw) && raw >= SPLIT_MIN && raw <= SPLIT_MAX) mapBasis.value = raw
+}
+function persistMapBasis(): void {
+  try { localStorage.setItem(SPLIT_KEY, String(Math.round(mapBasis.value))) } catch { /* 隐私模式下忽略 */ }
+}
+function onSplitterDown(event: MouseEvent): void {
+  if (window.innerWidth <= 960) return
+  event.preventDefault()
+  dragStartY = event.clientY
+  dragStartBasis = mapBasis.value
+  resizing.value = true
+  window.addEventListener('mousemove', onSplitterMove)
+  window.addEventListener('mouseup', onSplitterUp)
+}
+function onSplitterMove(event: MouseEvent): void {
+  const host = mainColumnRef.value
+  if (!host || !host.clientHeight) return
+  const deltaPct = (event.clientY - dragStartY) / host.clientHeight * 100
+  mapBasis.value = Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, dragStartBasis + deltaPct))
+}
+function onSplitterUp(): void {
+  resizing.value = false
+  window.removeEventListener('mousemove', onSplitterMove)
+  window.removeEventListener('mouseup', onSplitterUp)
+  persistMapBasis()
+}
+function onSplitterReset(): void { mapBasis.value = SPLIT_DEFAULT; persistMapBasis() }
 
 const stateLabels: Record<string, string> = {
   PENDING: '待下发', ACCEPTED: '已受理', RUNNING: '执行中', SUCCEEDED: '已完成', FAILED: '失败', CANCELLED: '已取消', INTERRUPTED: '已中断',
@@ -118,8 +160,12 @@ async function logout(): Promise<void> {
 }
 
 watch(() => dashboard.selectedRobotId, () => { showTrajectory.value = false; trajectory.value = null })
-onMounted(initialize)
-onBeforeUnmount(() => dashboard.stop())
+onMounted(() => { loadMapBasis(); void initialize() })
+onBeforeUnmount(() => {
+  window.removeEventListener('mousemove', onSplitterMove)
+  window.removeEventListener('mouseup', onSplitterUp)
+  dashboard.stop()
+})
 </script>
 
 <template>
@@ -150,8 +196,8 @@ onBeforeUnmount(() => dashboard.stop())
     </div>
 
     <main class="dashboard">
-      <div class="main-column">
-        <section class="card">
+      <div class="main-column" ref="mainColumnRef" :style="{ '--map-basis': `${mapBasis}%` }" :class="{ resizing }">
+        <section class="card map-card">
           <div class="card-header">
             <h2>仓库俯视图</h2>
             <el-button v-if="auth.canWrite" size="small" :icon="Document" @click="mapDialog = true">地图版本</el-button>
@@ -168,7 +214,11 @@ onBeforeUnmount(() => dashboard.stop())
           <MapCanvas ref="mapRef" :map="dashboard.mapMeta" :robots="dashboard.robots" :selected-robot-id="dashboard.selectedRobotId" :trajectory="showTrajectory ? trajectory : null" :layers="layers" :loading="dashboard.loading" @select-robot="selectRobot" @coordinates="coordinates = $event" />
         </section>
 
-        <section class="card">
+        <div class="pane-splitter" role="separator" aria-orientation="horizontal" :aria-valuenow="Math.round(mapBasis)" aria-valuemin="25" aria-valuemax="85" title="拖动调整上下区域高度 · 双击复位" @mousedown="onSplitterDown" @dblclick="onSplitterReset">
+          <span class="pane-splitter-grip" />
+        </div>
+
+        <section class="card task-card">
           <div class="card-header">
             <h2>任务</h2><span class="sub">{{ dashboard.tasks.length }} 条</span>
             <el-select v-model="stateFilter" size="small" clearable placeholder="全部状态" style="width:120px;margin-left:8px">
