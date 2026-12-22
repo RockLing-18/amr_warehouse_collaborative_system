@@ -105,9 +105,9 @@
      <material name="yellow">
         <color rgba="1.0 1.0 0.0 0.8"/>
     </material>
-    <!-- 载货车斗：不透明橙灰，与车体 Gazebo/Orange 同色，避免半透明 gray(α=0.7) 在 Gazebo 下发白闪烁 -->
-    <material name="tray_orange">
-        <color rgba="0.85 0.35 0.05 1.0"/>
+    <!-- 载货车斗：不透明浅棕色，避免半透明 gray(α=0.7) 在 Gazebo 下发白闪烁 -->
+    <material name="tray_light_brown">
+        <color rgba="0.72 0.54 0.36 1.0"/>
     </material>
     
     <!-- 调用底盘，统一使用全局尺寸；质量由规格注入（V4 改造） -->
@@ -126,11 +126,9 @@
     <xacro:caster_xacro caster_name="back_right" radius="${wheel_radius}" xyz="${-caster_x} ${-caster_y} ${wheel_joint_z}" prefix="${prefix}"/>
 
     <!-- 低位后配重：防倾覆硬要求，质量/位置由 amr_v1.yaml 注入 -->
+    <!-- 15 kg 低位后配重为车体内置件：不生成 visual，避免半透明材质在 Gazebo 下发白，
+         也避免顶部穿出车斗底板造成视觉重叠；碰撞与惯性保留，稳定性参数不变。 -->
     <link name="${prefix}ballast_link">
-      <visual>
-        <geometry><box size="0.30 0.40 0.10"/></geometry>
-        <material name="black"/>
-      </visual>
       <collision>
         <geometry><box size="0.30 0.40 0.10"/></geometry>
       </collision>
@@ -143,13 +141,13 @@
     </joint>
 
     <!-- 载货车斗（V4 P0-B 改）：底板 + 10cm 四周挡边，视觉明显、防货物滑落。
-         材质改为不透明 tray_orange 并加 Gazebo 覆盖，根除半透明 gray 发白/闪烁。
+         材质改为不透明浅棕 tray_light_brown 并加 Gazebo 自定义漫反射覆盖，根除半透明 gray 发白/闪烁。
          底板面上抬 5mm 至 z=0.105，避免与车体顶面(z=0.10)共面 z-fighting。 -->
     <link name="${prefix}cargo_platform_link">
       <!-- 底板 -->
       <visual>
         <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
-        <material name="tray_orange"/>
+        <material name="tray_light_brown"/>
       </visual>
       <collision>
         <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
@@ -158,7 +156,7 @@
       <visual>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="0 ${platform_width / 2 - platform_wall_thickness / 2} ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_orange"/>
+        <material name="tray_light_brown"/>
       </visual>
       <collision>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -167,7 +165,7 @@
       <visual>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="0 ${-platform_width / 2 + platform_wall_thickness / 2} ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_orange"/>
+        <material name="tray_light_brown"/>
       </visual>
       <collision>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -177,7 +175,7 @@
       <visual>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="${platform_length / 2 - platform_wall_thickness / 2} 0 ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_orange"/>
+        <material name="tray_light_brown"/>
       </visual>
       <collision>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -186,7 +184,7 @@
       <visual>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="${-platform_length / 2 + platform_wall_thickness / 2} 0 ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_orange"/>
+        <material name="tray_light_brown"/>
       </visual>
       <collision>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -196,7 +194,11 @@
       <xacro:box_inertia m="${platform_mass}" l="${platform_length}" w="${platform_width}" h="${0.02 + platform_wall_height}"/>
     </link>
     <gazebo reference="${prefix}cargo_platform_link">
-      <material>Gazebo/Orange</material>
+      <material>
+        <diffuse>0.72 0.54 0.36 1.0</diffuse>
+        <ambient>0.25 0.18 0.12 1.0</ambient>
+        <specular>0.15 0.12 0.09 1.0</specular>
+      </material>
     </gazebo>
     <joint name="${prefix}cargo_platform_joint" type="fixed">
       <parent link="${prefix}base_link"/>
