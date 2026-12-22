@@ -129,7 +129,7 @@
       <origin xyz="${ballast_x} 0 ${ballast_z}" rpy="0 0 0"/>
     </joint>
 
-    <!-- 载货平台：台面 z 由规格注入，几何中心下移半个板厚 -->
+    <!-- 载货平台：台面 z 由规格注入。板上抬 5mm，避免顶面与车体顶面(z=0.10)共面导致 z-fighting 闪烁 -->
     <link name="${prefix}cargo_platform_link">
       <visual>
         <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
@@ -143,7 +143,7 @@
     <joint name="${prefix}cargo_platform_joint" type="fixed">
       <parent link="${prefix}base_link"/>
       <child link="${prefix}cargo_platform_link"/>
-      <origin xyz="${platform_x} 0 ${platform_z - 0.01}" rpy="0 0 0"/>
+      <origin xyz="${platform_x} 0 ${platform_z - 0.005}" rpy="0 0 0"/>
     </joint>
 
     <!-- UR5e 安装基座定位框：官方臂在 P0-B 阶段挂到该 link 下 -->
