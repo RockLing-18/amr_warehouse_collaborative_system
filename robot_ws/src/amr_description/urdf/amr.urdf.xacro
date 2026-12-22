@@ -17,6 +17,21 @@
     <xacro:arg name="wheel_radius" default="0.064"/>
     <xacro:arg name="wheel_length" default="0.06"/>
     <xacro:arg name="wheel_mass" default="1.0"/>
+    <xacro:arg name="car_mass" default="30.0"/>
+    <xacro:arg name="caster_x" default="0.42"/>
+    <xacro:arg name="caster_y" default="0.325"/>
+    <xacro:arg name="arm_mount_x" default="0.38"/>
+    <xacro:arg name="arm_mount_z" default="0.14"/>
+    <xacro:arg name="platform_x" default="-0.18"/>
+    <xacro:arg name="platform_z" default="0.10"/>
+    <xacro:arg name="platform_length" default="0.44"/>
+    <xacro:arg name="platform_width" default="0.50"/>
+    <xacro:arg name="platform_mass" default="5.0"/>
+    <xacro:arg name="ballast_mass" default="15.0"/>
+    <xacro:arg name="ballast_x" default="-0.35"/>
+    <xacro:arg name="ballast_z" default="0.08"/>
+    <xacro:arg name="laser_x" default="0.48"/>
+    <xacro:arg name="laser_z" default="0.16"/>
 
     <!-- 将 xacro arg 转换成 property，供后续表达式使用 -->
     <xacro:property name="prefix" value="$(arg prefix)"/>
@@ -29,6 +44,21 @@
     <xacro:property name="wheel_radius" value="$(arg wheel_radius)"/>
     <xacro:property name="wheel_length" value="$(arg wheel_length)"/>
     <xacro:property name="wheel_mass" value="$(arg wheel_mass)"/>
+    <xacro:property name="car_mass" value="$(arg car_mass)"/>
+    <xacro:property name="caster_x" value="$(arg caster_x)"/>
+    <xacro:property name="caster_y" value="$(arg caster_y)"/>
+    <xacro:property name="arm_mount_x" value="$(arg arm_mount_x)"/>
+    <xacro:property name="arm_mount_z" value="$(arg arm_mount_z)"/>
+    <xacro:property name="platform_x" value="$(arg platform_x)"/>
+    <xacro:property name="platform_z" value="$(arg platform_z)"/>
+    <xacro:property name="platform_length" value="$(arg platform_length)"/>
+    <xacro:property name="platform_width" value="$(arg platform_width)"/>
+    <xacro:property name="platform_mass" value="$(arg platform_mass)"/>
+    <xacro:property name="ballast_mass" value="$(arg ballast_mass)"/>
+    <xacro:property name="ballast_x" value="$(arg ballast_x)"/>
+    <xacro:property name="ballast_z" value="$(arg ballast_z)"/>
+    <xacro:property name="laser_x" value="$(arg laser_x)"/>
+    <xacro:property name="laser_z" value="$(arg laser_z)"/>
 
 
     <!--基础部分-->
@@ -40,6 +70,8 @@
     <!--执行器部分-->
     <xacro:include filename="$(find amr_description)/urdf/actuator/wheel.urdf.xacro"/>
     <xacro:include filename="$(find amr_description)/urdf/actuator/caster.urdf.xacro"/>
+    <!-- P0-B：官方 UR5e（经包装宏挂到 arm_mount_link，使用 ${prefix}arm_ 二级前缀） -->
+    <xacro:include filename="$(find amr_description)/urdf/actuator/arm.urdf.xacro"/>
     <!--插件部分-->
     <!-- <xacro:include filename="$(find amr_description)/urdf/plugins/gazebo_control_plugin.xacro"/> -->
     <xacro:include filename="$(find amr_description)/urdf/plugins/gazebo_sensor_plugin.xacro"/>
@@ -65,17 +97,73 @@
         <color rgba="1.0 1.0 0.0 0.8"/>
     </material>
     
-    <!-- 调用底盘，统一使用全局尺寸 -->
-    <xacro:base_xacro length="${car_length}" width="${car_width}" height="${car_height}" wheel_radius="${wheel_radius}" prefix="${prefix}"/>
-    <!-- 调用传感器模块 -->
+    <!-- 调用底盘，统一使用全局尺寸；质量由规格注入（V4 改造） -->
+    <xacro:base_xacro length="${car_length}" width="${car_width}" height="${car_height}" wheel_radius="${wheel_radius}" mass="${car_mass}" prefix="${prefix}"/>
+    <!-- 调用传感器模块
+         前向相机按 V0.11 取消，仅保留腕部 Eye-in-Hand（P4 建 link），故此处不再生成 camera_xacro -->
     <xacro:imu_xacro imu_name="imu" length="0.02" width="0.02" height="0.02" xyz="0 0 0.02" prefix="${prefix}"/>
-    <xacro:camera_xacro length="0.02" width="0.1" height="0.02" xyz="${car_length / 2 - 0.01} 0 ${car_height / 2}" prefix="${prefix}"/>
-    <xacro:laser_xacro radius="0.02" length="0.02" xyz="0 0 0.1" prefix="${prefix}"/>
-    <!-- 调用执行器模块 -->
+    <!-- <xacro:camera_xacro length="0.02" width="0.1" height="0.02" xyz="${car_length / 2 - 0.01} 0 ${car_height / 2}" prefix="${prefix}"/> -->
+    <xacro:laser_xacro radius="0.02" length="0.02" xyz="${laser_x} 0 ${laser_z}" prefix="${prefix}"/>
+    <!-- 调用执行器模块：两驱动轮 + 四角脚轮（V4 改造） -->
     <xacro:wheel_xacro wheel_name="left" radius="${wheel_radius}" length="${wheel_length}" xyz="0 ${wheel_joint_y} ${wheel_joint_z}" prefix="${prefix}" mass="${wheel_mass}"/>
     <xacro:wheel_xacro wheel_name="right" radius="${wheel_radius}" length="${wheel_length}" xyz="0 ${-wheel_joint_y} ${wheel_joint_z}" prefix="${prefix}" mass="${wheel_mass}"/>
-    <xacro:caster_xacro caster_name="front" radius="${wheel_radius}" xyz="${car_length / 2 - wheel_radius - 0.02} 0 ${wheel_joint_z}" prefix="${prefix}"/>
-    <xacro:caster_xacro caster_name="back" radius="${wheel_radius}" xyz="${-(car_length / 2 - wheel_radius - 0.02)} 0 ${wheel_joint_z}" prefix="${prefix}"/>
+    <xacro:caster_xacro caster_name="front_left" radius="${wheel_radius}" xyz="${caster_x} ${caster_y} ${wheel_joint_z}" prefix="${prefix}"/>
+    <xacro:caster_xacro caster_name="front_right" radius="${wheel_radius}" xyz="${caster_x} ${-caster_y} ${wheel_joint_z}" prefix="${prefix}"/>
+    <xacro:caster_xacro caster_name="back_left" radius="${wheel_radius}" xyz="${-caster_x} ${caster_y} ${wheel_joint_z}" prefix="${prefix}"/>
+    <xacro:caster_xacro caster_name="back_right" radius="${wheel_radius}" xyz="${-caster_x} ${-caster_y} ${wheel_joint_z}" prefix="${prefix}"/>
+
+    <!-- 低位后配重：防倾覆硬要求，质量/位置由 amr_v1.yaml 注入 -->
+    <link name="${prefix}ballast_link">
+      <visual>
+        <geometry><box size="0.30 0.40 0.10"/></geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <geometry><box size="0.30 0.40 0.10"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${ballast_mass}" l="0.30" w="0.40" h="0.10"/>
+    </link>
+    <joint name="${prefix}ballast_joint" type="fixed">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}ballast_link"/>
+      <origin xyz="${ballast_x} 0 ${ballast_z}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- 载货平台：台面 z 由规格注入，几何中心下移半个板厚 -->
+    <link name="${prefix}cargo_platform_link">
+      <visual>
+        <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
+        <material name="gray"/>
+      </visual>
+      <collision>
+        <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${platform_mass}" l="${platform_length}" w="${platform_width}" h="0.02"/>
+    </link>
+    <joint name="${prefix}cargo_platform_joint" type="fixed">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}cargo_platform_link"/>
+      <origin xyz="${platform_x} 0 ${platform_z - 0.01}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- UR5e 安装基座定位框：官方臂在 P0-B 阶段挂到该 link 下 -->
+    <link name="${prefix}arm_mount_link">
+      <visual>
+        <geometry><cylinder radius="0.0745" length="0.02"/></geometry>
+        <material name="red"/>
+      </visual>
+      <collision>
+        <geometry><cylinder radius="0.0745" length="0.02"/></geometry>
+      </collision>
+      <xacro:cylinder_inertia m="1.0" r="0.0745" h="0.02"/>
+    </link>
+    <joint name="${prefix}arm_mount_joint" type="fixed">
+      <parent link="${prefix}base_link"/>
+      <child link="${prefix}arm_mount_link"/>
+      <origin xyz="${arm_mount_x} 0 ${arm_mount_z}" rpy="0 0 0"/>
+    </joint>
+    <!-- P0-B：官方 UR5e 挂接；arm_mount_link 只在本文件定义，包装宏不得重复创建 -->
+    <xacro:ur5e_onboard_xacro prefix="${prefix}"/>
     <!-- 调用插件模块 -->
     <!-- <xacro:gazebo_control_plugin left_joint_name="${prefix}left_wheel_joint" right_joint_name="${prefix}right_wheel_joint" wheel_separation="${wheel_joint_y * 2}" wheel_diameter="${wheel_radius * 2}" base_frame="${prefix}base_footprint" namespace="${namespace}"/> -->
     <xacro:gazebo_sensor_plugin prefix="${prefix}" namespace="${namespace}"/>

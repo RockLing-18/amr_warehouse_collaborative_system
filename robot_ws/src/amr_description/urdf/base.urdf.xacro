@@ -2,7 +2,7 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <xacro:include filename="$(find amr_description)/urdf/common_inertia.xacro"/>
     <!-- 声明 base 模块 -->
-    <xacro:macro name="base_xacro" params="length width height wheel_radius prefix">
+    <xacro:macro name="base_xacro" params="length width height wheel_radius prefix mass">
         <link name="${prefix}base_footprint"/>
         <link name="${prefix}base_link">
             <visual>
@@ -19,7 +19,7 @@
                 <origin xyz="0.0 0.0 0.0" rpy="0 0 0"/>
                 <material name="gray"/>
             </collision>
-            <xacro:box_inertia m="${20.0}" l="${length}" w="${width}" h="${height}"/>
+            <xacro:box_inertia m="${mass}" l="${length}" w="${width}" h="${height}"/>
         </link>
         <joint name="${prefix}base_link_joint" type="fixed">
             <parent link="${prefix}base_footprint"/>

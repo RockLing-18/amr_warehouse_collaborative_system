@@ -17,6 +17,8 @@ controller_manager:
       use_sim_time: true
     amr_diff_drive_controller:
       type: diff_drive_controller/DiffDriveController
+    amr_arm_trajectory_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
 
 
 amr_diff_drive_controller:
@@ -29,3 +31,12 @@ amr_diff_drive_controller:
     tf_frame_prefix_enable: false
     cmd_vel_timeout: 0.5
     use_stamped_vel: false
+
+# P0-B：UR5e 六关节轨迹控制器；joints 由 spawn_amr.launch.py 按 robot_id 注入
+amr_arm_trajectory_controller:
+  ros__parameters:
+    use_sim_time: true
+    joints: []
+    command_interfaces: [position]
+    state_interfaces: [position, velocity]
+

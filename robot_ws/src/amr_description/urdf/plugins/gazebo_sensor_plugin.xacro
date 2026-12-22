@@ -112,7 +112,8 @@
             </sensor>
         </gazebo>
 
-        <gazebo reference="${prefix}camera_link">
+        <!-- V0.11：车头前向相机取消，仅保留腕部 Eye-in-Hand（P4 建 link），故不再生成前视深度相机插件 -->
+        <!-- <gazebo reference="${prefix}camera_link">
             <sensor type="depth" name="camera_sensor">
                 <plugin name="depth_camera" filename="libgazebo_ros_camera.so">
                     <ros>
@@ -139,6 +140,6 @@
                     </distortion>
                 </camera>
             </sensor>
-        </gazebo>
+        </gazebo> -->
     </xacro:macro>
 </robot>

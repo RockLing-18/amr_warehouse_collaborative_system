@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <!--
+        UR5e 装车包装（P0-B）
+
+        设计要点：
+        1. 复用官方 ur_description/urdf/ur_macro.xacro 的 ur_robot 宏，不自造运动学、不缩放模型。
+        2. parent 指向 amr.urdf.xacro 中已有的 ${prefix}arm_mount_link，
+           官方宏会生成 ${prefix}arm_base_joint 固定关节，把 UR5e 挂到车上。
+        3. UR 链使用二级前缀 ${prefix}arm_（如 robot01_arm_），避免与 AMR 车体
+           ${prefix}base_link 重名；仍以 robot_id 开头，满足 INV-11。
+        4. Gazebo 下使用 sim_gazebo:=true + use_fake_hardware:=false，
+           硬件插件为 gazebo_ros2_control/GazeboSystem，与 AMR 轮系共用 controller_manager。
+        5. 不 include 顶层 ur.urdf.xacro：它会硬编码 parent="world" 并额外加 Gazebo 控制插件。
+    -->
+    <xacro:include filename="$(find ur_description)/urdf/ur_macro.xacro"/>
+
+    <xacro:macro name="ur5e_onboard_xacro" params="prefix">
+        <xacro:ur_robot
+            name="${prefix}arm_ur5e"
+            tf_prefix="${prefix}arm_"
+            parent="${prefix}arm_mount_link"
+            joint_limits_parameters_file="$(find ur_description)/config/ur5e/joint_limits.yaml"
+            kinematics_parameters_file="$(find ur_description)/config/ur5e/default_kinematics.yaml"
+            physical_parameters_file="$(find ur_description)/config/ur5e/physical_parameters.yaml"
+            visual_parameters_file="$(find ur_description)/config/ur5e/visual_parameters.yaml"
+            ur_type="ur5e"
+            sim_gazebo="true"
+            use_fake_hardware="false"
+            generate_ros2_control_tag="true">
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:ur_robot>
+    </xacro:macro>
+</robot>

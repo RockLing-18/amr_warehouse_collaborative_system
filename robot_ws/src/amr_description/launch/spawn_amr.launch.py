@@ -11,6 +11,16 @@ import tempfile
 import yaml
 import copy
 
+# P0-B：官方 UR5e 六关节。UR 链使用 ${prefix}arm_ 二级前缀，避免与 AMR base_link 重名
+UR_ARM_JOINTS = [
+    'shoulder_pan_joint',
+    'shoulder_lift_joint',
+    'elbow_joint',
+    'wrist_1_joint',
+    'wrist_2_joint',
+    'wrist_3_joint',
+]
+
 
 def load_yaml(path):
     """读取 YAML 配置"""
@@ -33,6 +43,9 @@ def generate_controller_yaml(spec, robot_id, prefix):
 
     diff_controller_cfg = copy.deepcopy(
         template['amr_diff_drive_controller']
+    )
+    arm_controller_cfg = copy.deepcopy(
+        template['amr_arm_trajectory_controller']
     )
     # controller_manager_cfg = template['controller_manager']
     # diff_controller_cfg = template['amr_diff_drive_controller']
@@ -65,10 +78,16 @@ def generate_controller_yaml(spec, robot_id, prefix):
         prefix + robot['base_frame']
     )
 
+    # P0-B：UR5e 关节名 = robot_id_ + arm_ + 官方关节名
+    arm_joint_prefix = prefix + 'arm_'
+    arm = arm_controller_cfg['ros__parameters']
+    arm['joints'] = [arm_joint_prefix + name for name in UR_ARM_JOINTS]
+
      # 生成最终 namespace
     cfg = {
         f'/{robot_id}/controller_manager': controller_manager_cfg,
         f'/{robot_id}/amr_diff_drive_controller': diff_controller_cfg,
+        f'/{robot_id}/amr_arm_trajectory_controller': arm_controller_cfg,
     }
 
     # 固定路径 /tmp/{robot_id}_controller.yaml
@@ -109,6 +128,11 @@ def launch_robot(context, *args, **kwargs):
     robot_spec = spec['robot']
     chassis = robot_spec['chassis']
     wheel = robot_spec['wheel']
+    caster = robot_spec['caster']
+    arm_mount = robot_spec['arm_mount']
+    platform = robot_spec['cargo_platform']
+    ballast = robot_spec['ballast']
+    laser = robot_spec['sensors']['laser']
 
     print(
     f"[spawn_amr] robot_id={robot_id}, "
@@ -116,7 +140,7 @@ def launch_robot(context, *args, **kwargs):
     f"controller_yaml={controller_yaml}"
     )
 
-    # xacro 展开：几何参数来自规格文件，prefix / namespace 来自 robot_id
+    # xacro 展开：几何/质量参数来自规格文件，prefix / namespace 来自 robot_id
     robot_description = ParameterValue(
         Command([
             'xacro ', model,
@@ -128,6 +152,21 @@ def launch_robot(context, *args, **kwargs):
             ' wheel_radius:=', str(wheel['radius']),
             ' wheel_length:=', str(wheel['width']),
             ' wheel_mass:=', str(wheel['mass']),
+            ' car_mass:=', str(chassis['mass']),
+            ' caster_x:=', str(caster['x']),
+            ' caster_y:=', str(caster['y']),
+            ' arm_mount_x:=', str(arm_mount['x']),
+            ' arm_mount_z:=', str(arm_mount['z']),
+            ' platform_x:=', str(platform['x']),
+            ' platform_z:=', str(platform['z']),
+            ' platform_length:=', str(platform['length']),
+            ' platform_width:=', str(platform['width']),
+            ' platform_mass:=', str(platform['mass']),
+            ' ballast_mass:=', str(ballast['mass']),
+            ' ballast_x:=', str(ballast['x']),
+            ' ballast_z:=', str(ballast['z']),
+            ' laser_x:=', str(laser['x']),
+            ' laser_z:=', str(laser['z']),
             ' controller_params:=', controller_yaml,
         ]),
         value_type=str
@@ -201,6 +240,19 @@ def launch_robot(context, *args, **kwargs):
         output='screen'
     )
 
+    # P0-B：UR5e 关节轨迹控制器（与轮系共用同一 controller_manager）
+    load_arm_controller = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=[
+            'amr_arm_trajectory_controller',
+            '--controller-manager',
+            '/' + robot_id + '/controller_manager',
+            '--param-file', controller_yaml,
+        ],
+        output='screen'
+    )
+
 
     return [
         robot_state_publisher,
@@ -210,6 +262,9 @@ def launch_robot(context, *args, **kwargs):
         ),
         RegisterEventHandler(
             OnProcessExit(target_action=load_joint_state, on_exit=[load_diff_drive])
+        ),
+        RegisterEventHandler(
+            OnProcessExit(target_action=load_diff_drive, on_exit=[load_arm_controller])
         ),
     ]
 
