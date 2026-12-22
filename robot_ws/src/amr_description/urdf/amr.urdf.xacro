@@ -105,9 +105,9 @@
      <material name="yellow">
         <color rgba="1.0 1.0 0.0 0.8"/>
     </material>
-    <!-- 载货车斗：不透明浅棕色，避免半透明 gray(α=0.7) 在 Gazebo 下发白闪烁 -->
-    <material name="tray_light_brown">
-        <color rgba="0.72 0.54 0.36 1.0"/>
+    <!-- 载货车斗：不透明深灰（与 UR5e 臂体同色系），避免半透明 gray(α=0.7) 在 Gazebo 下发白闪烁 -->
+    <material name="tray_dark_grey">
+        <color rgba="0.18 0.18 0.18 1.0"/>
     </material>
     
     <!-- 调用底盘，统一使用全局尺寸；质量由规格注入（V4 改造） -->
@@ -141,13 +141,13 @@
     </joint>
 
     <!-- 载货车斗（V4 P0-B 改）：底板 + 10cm 四周挡边，视觉明显、防货物滑落。
-         材质改为不透明浅棕 tray_light_brown，Gazebo 中用内置纯色 Gazebo/Gold，根除默认材质发白/闪烁。
+         材质改为不透明深灰 tray_dark_grey，Gazebo 中用内置纯色 Gazebo/DarkGrey，根除默认材质发白/闪烁。
          底板面上抬 5mm 至 z=0.105，避免与车体顶面(z=0.10)共面 z-fighting。 -->
     <link name="${prefix}cargo_platform_link">
       <!-- 底板 -->
       <visual>
         <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
-        <material name="tray_light_brown"/>
+        <material name="tray_dark_grey"/>
       </visual>
       <collision>
         <geometry><box size="${platform_length} ${platform_width} 0.02"/></geometry>
@@ -156,7 +156,7 @@
       <visual>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="0 ${platform_width / 2 - platform_wall_thickness / 2} ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_light_brown"/>
+        <material name="tray_dark_grey"/>
       </visual>
       <collision>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -165,7 +165,7 @@
       <visual>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="0 ${-platform_width / 2 + platform_wall_thickness / 2} ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_light_brown"/>
+        <material name="tray_dark_grey"/>
       </visual>
       <collision>
         <geometry><box size="${platform_length} ${platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -175,7 +175,7 @@
       <visual>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="${platform_length / 2 - platform_wall_thickness / 2} 0 ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_light_brown"/>
+        <material name="tray_dark_grey"/>
       </visual>
       <collision>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -184,7 +184,7 @@
       <visual>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
         <origin xyz="${-platform_length / 2 + platform_wall_thickness / 2} 0 ${0.01 + platform_wall_height / 2}"/>
-        <material name="tray_light_brown"/>
+        <material name="tray_dark_grey"/>
       </visual>
       <collision>
         <geometry><box size="${platform_wall_thickness} ${platform_width - 2 * platform_wall_thickness} ${platform_wall_height}"/></geometry>
@@ -193,10 +193,10 @@
       <!-- 惯性用整体包围盒近似（底板+挡边），质量仍为规格注入的 platform_mass -->
       <xacro:box_inertia m="${platform_mass}" l="${platform_length}" w="${platform_width}" h="${0.02 + platform_wall_height}"/>
     </link>
-    <!-- 车斗用 Gazebo 内置纯色 Gazebo/Gold（浅金棕），与底座 Gazebo/Orange 同属暖色系；
-         均为预定义材质，无需自定义脚本或资源路径。 -->
+    <!-- 车斗用 Gazebo 内置纯色 Gazebo/DarkGrey：与 UR5e 臂体同色系，
+         同时与橙色底盘、纸箱拉开对比；预定义材质，无需自定义脚本或资源路径。 -->
     <gazebo reference="${prefix}cargo_platform_link">
-      <material>Gazebo/Gold</material>
+      <material>Gazebo/DarkGrey</material>
     </gazebo>
     <joint name="${prefix}cargo_platform_joint" type="fixed">
       <parent link="${prefix}base_link"/>
