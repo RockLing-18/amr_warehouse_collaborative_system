@@ -141,7 +141,7 @@
     </joint>
 
     <!-- 载货车斗（V4 P0-B 改）：底板 + 10cm 四周挡边，视觉明显、防货物滑落。
-         材质改为不透明浅棕 tray_light_brown 并加 Gazebo 自定义漫反射覆盖，根除半透明 gray 发白/闪烁。
+         材质改为不透明浅棕 tray_light_brown，并在 Gazebo 中引用自定义 OGRE 材质脚本 amr/LightBrown，根除默认材质发白/闪烁。
          底板面上抬 5mm 至 z=0.105，避免与车体顶面(z=0.10)共面 z-fighting。 -->
     <link name="${prefix}cargo_platform_link">
       <!-- 底板 -->
@@ -193,12 +193,11 @@
       <!-- 惯性用整体包围盒近似（底板+挡边），质量仍为规格注入的 platform_mass -->
       <xacro:box_inertia m="${platform_mass}" l="${platform_length}" w="${platform_width}" h="${0.02 + platform_wall_height}"/>
     </link>
+    <!-- Gazebo Classic 的 URDF→SDF 解析器只接受 <material>纯文本材质名</material>；
+         自定义 OGRE 材质 amr/LightBrown 由 amr_description/media/materials/scripts/amr.material 提供，
+         并经 warehouse.launch.py 把包 share 目录加入 GAZEBO_RESOURCE_PATH 后加载。 -->
     <gazebo reference="${prefix}cargo_platform_link">
-      <material>
-        <diffuse>0.72 0.54 0.36 1.0</diffuse>
-        <ambient>0.25 0.18 0.12 1.0</ambient>
-        <specular>0.15 0.12 0.09 1.0</specular>
-      </material>
+      <material>amr/LightBrown</material>
     </gazebo>
     <joint name="${prefix}cargo_platform_joint" type="fixed">
       <parent link="${prefix}base_link"/>
