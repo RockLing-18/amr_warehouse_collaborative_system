@@ -162,6 +162,8 @@ def launch_robot(context, *args, **kwargs):
             ' platform_length:=', str(platform['length']),
             ' platform_width:=', str(platform['width']),
             ' platform_mass:=', str(platform['mass']),
+            ' platform_wall_height:=', str(platform.get('wall_height', 0.10)),
+            ' platform_wall_thickness:=', str(platform.get('wall_thickness', 0.01)),
             ' ballast_mass:=', str(ballast['mass']),
             ' ballast_x:=', str(ballast['x']),
             ' ballast_z:=', str(ballast['z']),

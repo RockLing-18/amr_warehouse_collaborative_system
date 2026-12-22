@@ -36,15 +36,23 @@ robot:
     base_diameter: 0.149
 
   cargo_platform:
-    x: -0.18
+    # V4 P0-B 改：车斗占满臂后方整个车顶（臂基座后缘 x=0.3055 至车尾 x=-0.47）
+    x: -0.092            # 车斗几何中心 = (前沿 0.285 + 后沿 -0.470) / 2
     y: 0.0
     z: 0.10
-    length: 0.44
-    width: 0.50
+    length: 0.755        # 前后沿跨度 0.285 - (-0.470)
+    width: 0.80          # 两侧留 2.5cm 边（车体半宽 0.425）
     plate_thickness: 0.02
+    wall_height: 0.10    # 挡边高 10cm（按所有者拍板）
+    wall_thickness: 0.01
     mass: 5.0
     slot_count: 3
     max_load_mass: 15.0
+    # 【已确认决策 2026-12-22】可达性约束（UR5e R_eff=0.70, 基座 x=0.38）：
+    #   自由落点算法必须把落点限制在 x >= -0.32。
+    #   车尾 -0.47~-0.32 约 15cm 为机械臂死区，明确接受作人工/他物放货区：
+    #   允许放货，但 AMR 自身不取放该区货物，落点算法不得选中此区。
+    arm_reachable_x_min: -0.32
 
   ballast:
     enabled: true
