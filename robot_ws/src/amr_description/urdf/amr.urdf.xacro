@@ -141,7 +141,7 @@
     </joint>
 
     <!-- 载货车斗（V4 P0-B 改）：底板 + 10cm 四周挡边，视觉明显、防货物滑落。
-         材质改为不透明浅棕 tray_light_brown，Gazebo 中用内置 Gazebo/Wood 浅木纹，根除默认材质发白/闪烁。
+         材质改为不透明浅棕 tray_light_brown，Gazebo 中用内置纯色 Gazebo/Gold，根除默认材质发白/闪烁。
          底板面上抬 5mm 至 z=0.105，避免与车体顶面(z=0.10)共面 z-fighting。 -->
     <link name="${prefix}cargo_platform_link">
       <!-- 底板 -->
@@ -193,10 +193,10 @@
       <!-- 惯性用整体包围盒近似（底板+挡边），质量仍为规格注入的 platform_mass -->
       <xacro:box_inertia m="${platform_mass}" l="${platform_length}" w="${platform_width}" h="${0.02 + platform_wall_height}"/>
     </link>
-    <!-- Gazebo 11 没有 Gazebo/LightWood；使用其内置的 Gazebo/Wood（浅木纹，视觉即浅棕色）。
-         同底座 Gazebo/Orange 一样是预定义材质，无需自定义脚本或资源路径。 -->
+    <!-- 车斗用 Gazebo 内置纯色 Gazebo/Gold（浅金棕），与底座 Gazebo/Orange 同属暖色系；
+         均为预定义材质，无需自定义脚本或资源路径。 -->
     <gazebo reference="${prefix}cargo_platform_link">
-      <material>Gazebo/Wood</material>
+      <material>Gazebo/Gold</material>
     </gazebo>
     <joint name="${prefix}cargo_platform_joint" type="fixed">
       <parent link="${prefix}base_link"/>
