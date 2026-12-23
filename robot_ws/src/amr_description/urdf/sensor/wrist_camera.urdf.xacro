@@ -3,12 +3,15 @@
     <!--
         P4：腕部 Eye-in-Hand RGB-D（唯一视觉基线，侧装方案）
         1. TF 链：${arm_prefix}tool0 -> wrist_camera_link (fixed)
+                  -> wrist_camera_lens_link (fixed, 黑色纽扣镜头，独立 link 以免 Gazebo
+                     整 link 材质覆盖把镜头刷成蓝色)
                   -> wrist_camera_optical_link (fixed, REP 103: z 光轴前、x 右、y 下)
         2. 安装参数（光心 xyz / rpy / 尺寸 / 质量）由 amr_v1.yaml 注入；
            相机贴夹爪基座 -X 侧面（竖向长条），俯角 70°，光轴在 tool0 下为 (0.342, 0, +0.940)，
            从侧上方斜视两指前方夹持中心，避开基座/手指遮挡。
            偏置/姿态为仿真示意值，TBD-049 待 P4 实测冻结。
         3. 相机外壳用蓝色（camera_blue / Gazebo/SkyBlue）与深灰夹爪区分；
+           镜头用黑色圆形纽扣（camera_lens_black / Gazebo/Black）；
            只建 visual + 惯性、不建 collision（避免与夹爪/支架发生非预期碰撞），
            实机支架和碰撞体待 P4 确认。
     -->
@@ -20,12 +23,6 @@
                 <geometry><box size="${cam_size_x} ${cam_size_y} ${cam_size_z}"/></geometry>
                 <material name="camera_blue"/>
             </visual>
-            <!-- 镜头面（camera_link +x 为光轴）：深灰凸起，便于区分相机朝向 -->
-            <visual>
-                <origin xyz="${cam_size_x / 2 + 0.002} 0 0"/>
-                <geometry><box size="0.004 0.018 0.014"/></geometry>
-                <material name="arm_dark_grey"/>
-            </visual>
             <xacro:box_inertia m="${cam_mass}" l="${cam_size_x}" w="${cam_size_y}" h="${cam_size_z}"/>
         </link>
         <joint name="${arm_prefix}wrist_camera_joint" type="fixed">
@@ -35,6 +32,24 @@
         </joint>
         <gazebo reference="${arm_prefix}wrist_camera_link">
             <material>Gazebo/SkyBlue</material>
+        </gazebo>
+
+        <!-- 黑色纽扣镜头：camera_link +x 为光轴，圆柱轴由 z 旋至 x -->
+        <link name="${arm_prefix}wrist_camera_lens_link">
+            <visual>
+                <origin xyz="${cam_size_x / 2 + 0.002} 0 0" rpy="0 ${PI / 2} 0"/>
+                <geometry><cylinder radius="0.008" length="0.004"/></geometry>
+                <material name="camera_lens_black"/>
+            </visual>
+            <xacro:cylinder_inertia m="0.005" r="0.008" h="0.004"/>
+        </link>
+        <joint name="${arm_prefix}wrist_camera_lens_joint" type="fixed">
+            <parent link="${arm_prefix}wrist_camera_link"/>
+            <child link="${arm_prefix}wrist_camera_lens_link"/>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+        </joint>
+        <gazebo reference="${arm_prefix}wrist_camera_lens_link">
+            <material>Gazebo/Black</material>
         </gazebo>
 
         <link name="${arm_prefix}wrist_camera_optical_link"/>

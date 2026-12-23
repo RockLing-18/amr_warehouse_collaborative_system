@@ -218,7 +218,7 @@ V0.12 相对 V0.11 的修订（2026-12-21 第十二轮拍板 · **改造方案�
 | --- | --- | --- |
 | 夹爪 | 两指平行夹爪简化模型：`${prefix}arm_gripper_base_link` 固定挂 `${prefix}arm_tool0`；`${prefix}arm_finger_left_joint` / `finger_right_joint` 为 **prismatic ±Y**，范围 `[0, stroke]`（0 张开、stroke 闭合）；示意尺寸 base 0.06×0.10×0.04 m / 0.7 kg，finger 0.024×0.012×**0.10** m / 0.06 kg（V0.14 加长，`tool0` 到指尖总长约 0.145 m），`open_width=0.08`、`stroke=0.03`（闭合间隙 0.02 m） | `urdf/actuator/gripper.urdf.xacro`、`amr_v1.yaml`（`gripper`） |
 | 夹爪硬件接口/控制器 | `ros2_control` 为两指各加 `position` command（0..stroke）+ `position/velocity` state；新增 `amr_gripper_trajectory_controller`（`joint_trajectory_controller`，joints 由 launch 按 `robot_id` 注入 `robot01_arm_finger_left_joint` 等） | `amr.ros2_control.xacro`、`amr_ros2_controller.yaml`、`spawn_amr.launch.py` |
-| 腕部相机 | `${prefix}arm_wrist_camera_link` 固定挂 `${prefix}arm_tool0`，**V0.14 侧装定稿**：贴夹爪基座 -X 侧面，`xyz=(-0.042, 0, +0.030)`、`rpy=(0°, -70°, 0°)`，光轴（`camera_link` +x）在 `tool0` 下为 `(0.342, 0, +0.940)`，自侧面斜视两指前方夹持中心（指尖平面 z=0.145 处 x≈0）；外壳蓝色（`camera_blue` / `Gazebo/SkyBlue`）+ 深灰镜头面，与夹爪区分；`${prefix}arm_wrist_camera_optical_link` 按 REP 103；仅 visual + 惯性、无 collision（实机支架/碰撞体 TBD-049） | `urdf/sensor/wrist_camera.urdf.xacro`、`amr_v1.yaml`（`sensors.wrist_camera`） |
+| 腕部相机 | `${prefix}arm_wrist_camera_link` 固定挂 `${prefix}arm_tool0`，**V0.14 侧装定稿**：贴夹爪基座 -X 侧面，`xyz=(-0.042, 0, +0.030)`、`rpy=(0°, -70°, 0°)`，光轴（`camera_link` +x）在 `tool0` 下为 `(0.342, 0, +0.940)`，自侧面斜视两指前方夹持中心（指尖平面 z=0.145 处 x≈0）；外壳蓝色（`camera_blue` / `Gazebo/SkyBlue`）+ 独立子 link `${prefix}arm_wrist_camera_lens_link` 的黑色圆形纽扣镜头（`camera_lens_black` / `Gazebo/Black`，Ø0.016×0.004 m，位于 `camera_link +x` 光轴面；独立 link 避免 Gazebo 整 link 材质覆盖把镜头刷蓝）；`${prefix}arm_wrist_camera_optical_link` 按 REP 103；仅 visual + 惯性、无 collision（实机支架/碰撞体 TBD-049） | `urdf/sensor/wrist_camera.urdf.xacro`、`amr_v1.yaml`（`sensors.wrist_camera`） |
 | 腕部 RGB-D 插件 | `<sensor type="depth">` + `libgazebo_ros_camera.so`，800×600、hfov≈86°、10 Hz、clip 0.05–8 m、frame=`${prefix}arm_wrist_camera_optical_link`，话题在 `/${namespace}` 隔离 | `urdf/plugins/gazebo_sensor_plugin.xacro` |
 | 待 P4 实测冻结 | 腕部相机偏置/俯角/是否 remapping 显式声明 topic、夹爪实机尺寸与夹持力参数、相机 collision/支架、`goods_id` 颜色分类与抓取闭环（TBD-049/044/045/052） | — |
 
@@ -232,7 +232,7 @@ V0.12 相对 V0.11 的修订（2026-12-21 第十二轮拍板 · **改造方案�
 | --- | --- | --- | --- |
 | 相机位置 | `(0, 0, +0.09)` | `(-0.042, 0, +0.030)`（11:49 定稿：由 -Y 上方改贴 -X 侧面） | 贴夹爪基座朝向观察者的侧面，竖向长条；基座 `x∈[-0.03,0.03]`，相机内缘 `x=-0.030` 正好贴合；`z=0.030` 位于基座侧面中部 |
 | 相机姿态 | `rpy=(0, +30°, 0)` | `rpy=(0, -70°, 0)`（11:53 由 -90° 改俯视） | 光轴（`camera_link` +x）在 `tool0` 下为 `(0.342, 0, +0.940)`，从相机 `(-0.042,0,0.030)` 指向指尖平面 `z=0.145` 时 `x≈0`，精确斜视两指间夹持中心；相机长边沿 `+Y`，在画面中呈竖条，与安装面形状一致 |
-| 相机外形/配色 | 0.020×0.016×0.018 m，`arm_dark_grey` / `Gazebo/DarkGrey` | 0.022×0.055×0.025 m（长边 0.055 沿 `tool0 +Y`，画面中呈竖条），`camera_blue` / `Gazebo/SkyBlue` + 深灰镜头面 | 与安装面矩形形状一致；蓝色与深灰夹爪/UR5e 明显区分 |
+| 相机外形/配色 | 0.020×0.016×0.018 m，`arm_dark_grey` / `Gazebo/DarkGrey` | 0.022×0.055×0.025 m（长边 0.055 沿 `tool0 +Y`，画面中呈竖条），`camera_blue` / `Gazebo/SkyBlue`；14:33 加独立 link `wrist_camera_lens_link` 的黑色圆形纽扣镜头（`camera_lens_black` / `Gazebo/Black`，Ø0.016×0.004 m） | 与安装面矩形形状一致；蓝色外壳与深灰夹爪、黑色纽扣镜头三者分明；独立 link 绕开 Gazebo 整 link 材质覆盖 |
 | 夹爪指长 | `finger.z = 0.055 m` | `finger.z = 0.10 m`（mass 0.05→0.06 kg） | 增大抓取可达距离，接近 Robotiq 2F-85 指长量级；`tool0` 到指尖约 0.145 m |
 | 夹爪-法兰连接 | 基座从 `z=0.005` 起，与 UR5e 法兰有视觉断层 | 基座 link 内增加 Ø0.076×0.025 m 法兰转接颈（`z∈[-0.020,+0.005]`） | 与 UR5e 法兰实体衔接，消除悬空感；视觉/碰撞同建，惯性仍按基座 box 近似 |
 

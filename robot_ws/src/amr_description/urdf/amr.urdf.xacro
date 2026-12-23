@@ -155,6 +155,10 @@
     <material name="camera_blue">
         <color rgba="0.10 0.55 0.85 1.0"/>
     </material>
+    <!-- P4：腕部相机镜头：黑色纽扣（与 Gazebo/Black 同色系） -->
+    <material name="camera_lens_black">
+        <color rgba="0.02 0.02 0.02 1.0"/>
+    </material>
      <material name="yellow">
         <color rgba="1.0 1.0 0.0 0.8"/>
     </material>
