@@ -29,31 +29,38 @@
                        i_term 钳位 ±6 Nm，驻车时 i_term 随 ω→0 自动回零；
                        kd=0，接触刚度 kp=1e8 已很高，D 项易放大接触噪声。
                      命令接口上下限 ±10 rad/s 仍保留（≈±0.64 m/s）。 -->
+                <!-- 【2026-12-23 根因修复 3】PID 参数必须放在 <joint> 直接子级：
+                     Humble 的 component_parser.cpp::parse_interfaces_from_xml 只从
+                     <command_interface> 内的 <param> 提取 min/max/initial_value，其余名字丢弃；
+                     gazebo_ros2_control::extractPID("vel_") 读的是 ComponentInfo::parameters，
+                     即 <joint> 直接子级的 <param>。放在 command_interface 内会导致
+                     is_vel_pid=false，write() 仍走 SetVelocity（运动学拨轮），PID 静默失效。
+                     生效判据：gzserver 日志出现 Setting kp = 16 与 Found velocity PIDs for joint。 -->
                 <joint name="${left_joint_name}">
+                    <param name="vel_kp">16.0</param>
+                    <param name="vel_ki">15.0</param>
+                    <param name="vel_kd">0.0</param>
+                    <param name="vel_max_integral_error">6.0</param>
+                    <param name="vel_min_integral_error">-6.0</param>
+                    <param name="vel_antiwindup">true</param>
                     <command_interface name="velocity_pid">
                         <param name="min">-10</param>
                         <param name="max">10</param>
-                        <param name="vel_kp">16.0</param>
-                        <param name="vel_ki">15.0</param>
-                        <param name="vel_kd">0.0</param>
-                        <param name="vel_max_integral_error">6.0</param>
-                        <param name="vel_min_integral_error">-6.0</param>
-                        <param name="vel_antiwindup">true</param>
                     </command_interface>
                     <state_interface name="position" />
                     <state_interface name="velocity" />
                     <state_interface name="effort" />
                 </joint>
                 <joint name="${right_joint_name}">
+                    <param name="vel_kp">16.0</param>
+                    <param name="vel_ki">15.0</param>
+                    <param name="vel_kd">0.0</param>
+                    <param name="vel_max_integral_error">6.0</param>
+                    <param name="vel_min_integral_error">-6.0</param>
+                    <param name="vel_antiwindup">true</param>
                     <command_interface name="velocity_pid">
                         <param name="min">-10</param>
                         <param name="max">10</param>
-                        <param name="vel_kp">16.0</param>
-                        <param name="vel_ki">15.0</param>
-                        <param name="vel_kd">0.0</param>
-                        <param name="vel_max_integral_error">6.0</param>
-                        <param name="vel_min_integral_error">-6.0</param>
-                        <param name="vel_antiwindup">true</param>
                     </command_interface>
                     <state_interface name="position" />
                     <state_interface name="velocity" />
