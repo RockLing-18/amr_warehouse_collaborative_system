@@ -11,16 +11,26 @@
     <xacro:include filename="$(find amr_description)/urdf/common_inertia.xacro"/>
 
     <xacro:macro name="gripper_xacro" params="arm_prefix base_x base_y base_z base_mass finger_x finger_y finger_z finger_mass open_width stroke">
-        <!-- 夹爪基座：贴 tool0 法兰，z 从 0.005 起 -->
+        <!-- 夹爪基座：经 ISO 9409 法兰转接颈贴 tool0，z 从 0.005 起；
+             转接颈 z∈[-0.020, +0.005] 与 UR5e 法兰衔接，消除视觉断层。 -->
         <link name="${arm_prefix}gripper_base_link">
             <visual>
                 <origin xyz="0 0 ${0.005 + base_z / 2}"/>
                 <geometry><box size="${base_x} ${base_y} ${base_z}"/></geometry>
                 <material name="arm_dark_grey"/>
             </visual>
+            <visual>
+                <origin xyz="0 0 -0.0075"/>
+                <geometry><cylinder radius="0.038" length="0.025"/></geometry>
+                <material name="arm_dark_grey"/>
+            </visual>
             <collision>
                 <origin xyz="0 0 ${0.005 + base_z / 2}"/>
                 <geometry><box size="${base_x} ${base_y} ${base_z}"/></geometry>
+            </collision>
+            <collision>
+                <origin xyz="0 0 -0.0075"/>
+                <geometry><cylinder radius="0.038" length="0.025"/></geometry>
             </collision>
             <xacro:box_inertia m="${base_mass}" l="${base_x}" w="${base_y}" h="${base_z}"/>
         </link>

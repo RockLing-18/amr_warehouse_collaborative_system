@@ -19,6 +19,12 @@
                 <geometry><box size="${cam_size_x} ${cam_size_y} ${cam_size_z}"/></geometry>
                 <material name="camera_blue"/>
             </visual>
+            <!-- 镜头面（camera_link +x 为光轴）：深灰凸起，便于区分相机朝向 -->
+            <visual>
+                <origin xyz="${cam_size_x / 2 + 0.002} 0 0"/>
+                <geometry><box size="0.004 0.018 0.014"/></geometry>
+                <material name="arm_dark_grey"/>
+            </visual>
             <xacro:box_inertia m="${cam_mass}" l="${cam_size_x}" w="${cam_size_y}" h="${cam_size_z}"/>
         </link>
         <joint name="${arm_prefix}wrist_camera_joint" type="fixed">
