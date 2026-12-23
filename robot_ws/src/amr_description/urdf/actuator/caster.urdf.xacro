@@ -24,16 +24,18 @@
             <child link="${prefix}${caster_name}_caster_link"/>
             <origin xyz="${xyz}"/>
         </joint>    
-        <!-- 四角球形脚轮：
-             mu=0 时等同四个无摩擦冰球，机械臂启停会持续后滑；
-             mu=0.5 能驻车但前进阻力过大（x=0.2 m/s 推不动，且 caster_joint 默认绕 X 轴、
-             沿 +X 前进时球体无法滚动只能滑移）。
-             2026-12-23 折中定稿 mu=0.3：兼顾驻车与 Nav2 0.26 m/s 平滑起步；
-             若臂动作仍有轻微后滑，用臂轨迹 3~4s 缓启缓停 + 零速保持，不再加大脚轮摩擦。 -->
+        <!-- 四角球形脚轮（等效万向滚珠/球阵脚轮）：只承担支撑 + 低阻随动，不承担驻车。
+             演进：mu=0.0 冰球（无阻但无驻车）→ mu=0.5（驻车靠它、0.2 m/s 推不动）
+             → mu=0.3（仍堵转，odom twist≈5e-5）→ 2026-12-23 定稿 mu=0.05。
+             关键认识修正：驻车/抗臂反力应靠【驱动轮零速保持的电机力矩】，而不是脚轮滑动摩擦。
+             驱动轮已在 wheel.urdf.xacro 补 <limit effort="20.0"> 且改为 velocity_pid 真实力矩闭环
+             （零速指令=主动制动，最大保持力 625 N），故脚轮回归真实滚珠脚轮量级 mu=0.05
+             （滑动阻力 ≈40 N，整机起动只需约 1.3 Nm/轮），0.2/0.26 m/s 可平滑起步；
+             臂动作时的抗反力由驱动轮零速 PID 保持（diff_drive 0.5 s 超时写 0）保证。 -->
         <gazebo reference="${prefix}${caster_name}_caster_link">
             <material>Gazebo/Yellow</material>
-            <mu1 value="0.3"/>
-            <mu2 value="0.3"/>
+            <mu1 value="0.05"/>
+            <mu2 value="0.05"/>
             <kp value="100000000.0"/>
             <kd value="1.0"/>
         </gazebo>        
