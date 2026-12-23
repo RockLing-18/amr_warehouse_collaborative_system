@@ -34,6 +34,25 @@
     <xacro:arg name="ballast_z" default="0.08"/>
     <xacro:arg name="laser_x" default="0.48"/>
     <xacro:arg name="laser_z" default="0.16"/>
+    <!-- P4：两指平行夹爪 + 腕部 Eye-in-Hand RGB-D 参数（默认与 amr_v1.yaml 一致） -->
+    <xacro:arg name="gripper_base_x" default="0.06"/>
+    <xacro:arg name="gripper_base_y" default="0.10"/>
+    <xacro:arg name="gripper_base_z" default="0.04"/>
+    <xacro:arg name="gripper_base_mass" default="0.7"/>
+    <xacro:arg name="gripper_finger_x" default="0.024"/>
+    <xacro:arg name="gripper_finger_y" default="0.012"/>
+    <xacro:arg name="gripper_finger_z" default="0.055"/>
+    <xacro:arg name="gripper_finger_mass" default="0.05"/>
+    <xacro:arg name="gripper_open_width" default="0.08"/>
+    <xacro:arg name="gripper_stroke" default="0.03"/>
+    <xacro:arg name="cam_x" default="0.0"/>
+    <xacro:arg name="cam_y" default="0.0"/>
+    <xacro:arg name="cam_z" default="0.09"/>
+    <xacro:arg name="cam_pitch_deg" default="30.0"/>
+    <xacro:arg name="cam_size_x" default="0.02"/>
+    <xacro:arg name="cam_size_y" default="0.016"/>
+    <xacro:arg name="cam_size_z" default="0.018"/>
+    <xacro:arg name="cam_mass" default="0.1"/>
 
     <!-- 将 xacro arg 转换成 property，供后续表达式使用 -->
     <xacro:property name="prefix" value="$(arg prefix)"/>
@@ -64,6 +83,25 @@
     <xacro:property name="ballast_z" value="$(arg ballast_z)"/>
     <xacro:property name="laser_x" value="$(arg laser_x)"/>
     <xacro:property name="laser_z" value="$(arg laser_z)"/>
+    <!-- P4：夹爪与腕部相机参数 -->
+    <xacro:property name="gripper_base_x" value="$(arg gripper_base_x)"/>
+    <xacro:property name="gripper_base_y" value="$(arg gripper_base_y)"/>
+    <xacro:property name="gripper_base_z" value="$(arg gripper_base_z)"/>
+    <xacro:property name="gripper_base_mass" value="$(arg gripper_base_mass)"/>
+    <xacro:property name="gripper_finger_x" value="$(arg gripper_finger_x)"/>
+    <xacro:property name="gripper_finger_y" value="$(arg gripper_finger_y)"/>
+    <xacro:property name="gripper_finger_z" value="$(arg gripper_finger_z)"/>
+    <xacro:property name="gripper_finger_mass" value="$(arg gripper_finger_mass)"/>
+    <xacro:property name="gripper_open_width" value="$(arg gripper_open_width)"/>
+    <xacro:property name="gripper_stroke" value="$(arg gripper_stroke)"/>
+    <xacro:property name="cam_x" value="$(arg cam_x)"/>
+    <xacro:property name="cam_y" value="$(arg cam_y)"/>
+    <xacro:property name="cam_z" value="$(arg cam_z)"/>
+    <xacro:property name="cam_pitch_deg" value="$(arg cam_pitch_deg)"/>
+    <xacro:property name="cam_size_x" value="$(arg cam_size_x)"/>
+    <xacro:property name="cam_size_y" value="$(arg cam_size_y)"/>
+    <xacro:property name="cam_size_z" value="$(arg cam_size_z)"/>
+    <xacro:property name="cam_mass" value="$(arg cam_mass)"/>
 
 
     <!--基础部分-->
@@ -77,6 +115,9 @@
     <xacro:include filename="$(find amr_description)/urdf/actuator/caster.urdf.xacro"/>
     <!-- P0-B：官方 UR5e（经包装宏挂到 arm_mount_link，使用 ${prefix}arm_ 二级前缀） -->
     <xacro:include filename="$(find amr_description)/urdf/actuator/arm.urdf.xacro"/>
+    <!-- P4：腕部夹爪 + Eye-in-Hand RGB-D（挂 ${prefix}arm_tool0） -->
+    <xacro:include filename="$(find amr_description)/urdf/actuator/gripper.urdf.xacro"/>
+    <xacro:include filename="$(find amr_description)/urdf/sensor/wrist_camera.urdf.xacro"/>
     <!--插件部分-->
     <!-- <xacro:include filename="$(find amr_description)/urdf/plugins/gazebo_control_plugin.xacro"/> -->
     <xacro:include filename="$(find amr_description)/urdf/plugins/gazebo_sensor_plugin.xacro"/>
@@ -101,6 +142,10 @@
     <!-- 臂安装座：不透明红，避免半透明 red(α=0.5) 在 Gazebo 下发白 -->
     <material name="red_solid">
         <color rgba="0.9 0.1 0.1 1.0"/>
+    </material>
+    <!-- P4：夹爪与腕部相机：不透明深灰（与 UR5e 臂体同色系），避免半透明材质在 Gazebo 下发白 -->
+    <material name="arm_dark_grey">
+        <color rgba="0.15 0.15 0.16 1.0"/>
     </material>
      <material name="yellow">
         <color rgba="1.0 1.0 0.0 0.8"/>
@@ -226,8 +271,18 @@
     </joint>
     <!-- P0-B：官方 UR5e 挂接；arm_mount_link 只在本文件定义，包装宏不得重复创建 -->
     <xacro:ur5e_onboard_xacro prefix="${prefix}"/>
+    <!-- P4：夹爪与腕部相机挂在官方 UR5e 的 ${prefix}arm_tool0 下（须在 arm 宏之后调用） -->
+    <xacro:gripper_xacro
+        arm_prefix="${prefix}arm_"
+        base_x="${gripper_base_x}" base_y="${gripper_base_y}" base_z="${gripper_base_z}" base_mass="${gripper_base_mass}"
+        finger_x="${gripper_finger_x}" finger_y="${gripper_finger_y}" finger_z="${gripper_finger_z}" finger_mass="${gripper_finger_mass}"
+        open_width="${gripper_open_width}" stroke="${gripper_stroke}"/>
+    <xacro:wrist_camera_xacro
+        arm_prefix="${prefix}arm_"
+        cam_x="${cam_x}" cam_y="${cam_y}" cam_z="${cam_z}" cam_pitch_rad="${radians(cam_pitch_deg)}"
+        cam_size_x="${cam_size_x}" cam_size_y="${cam_size_y}" cam_size_z="${cam_size_z}" cam_mass="${cam_mass}"/>
     <!-- 调用插件模块 -->
     <!-- <xacro:gazebo_control_plugin left_joint_name="${prefix}left_wheel_joint" right_joint_name="${prefix}right_wheel_joint" wheel_separation="${wheel_joint_y * 2}" wheel_diameter="${wheel_radius * 2}" base_frame="${prefix}base_footprint" namespace="${namespace}"/> -->
     <xacro:gazebo_sensor_plugin prefix="${prefix}" namespace="${namespace}"/>
-    <xacro:amr_ros2_control left_joint_name="${prefix}left_wheel_joint" right_joint_name="${prefix}right_wheel_joint" prefix="${prefix}" namespace="${namespace}" controller_params="${controller_params}"/>
+    <xacro:amr_ros2_control left_joint_name="${prefix}left_wheel_joint" right_joint_name="${prefix}right_wheel_joint" left_finger_joint="${prefix}arm_finger_left_joint" right_finger_joint="${prefix}arm_finger_right_joint" gripper_stroke="${gripper_stroke}" prefix="${prefix}" namespace="${namespace}" controller_params="${controller_params}"/>
 </robot>

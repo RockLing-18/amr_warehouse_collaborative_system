@@ -21,6 +21,12 @@ UR_ARM_JOINTS = [
     'wrist_3_joint',
 ]
 
+# P4：两指平行夹爪（沿 ${prefix}arm_ 二级前缀命名）
+GRIPPER_JOINTS = [
+    'finger_left_joint',
+    'finger_right_joint',
+]
+
 
 def load_yaml(path):
     """读取 YAML 配置"""
@@ -46,6 +52,9 @@ def generate_controller_yaml(spec, robot_id, prefix):
     )
     arm_controller_cfg = copy.deepcopy(
         template['amr_arm_trajectory_controller']
+    )
+    gripper_controller_cfg = copy.deepcopy(
+        template['amr_gripper_trajectory_controller']
     )
     # controller_manager_cfg = template['controller_manager']
     # diff_controller_cfg = template['amr_diff_drive_controller']
@@ -83,11 +92,16 @@ def generate_controller_yaml(spec, robot_id, prefix):
     arm = arm_controller_cfg['ros__parameters']
     arm['joints'] = [arm_joint_prefix + name for name in UR_ARM_JOINTS]
 
+    # P4：夹爪关节名同用 arm_ 二级前缀（robot01_arm_finger_left_joint 等）
+    gripper = gripper_controller_cfg['ros__parameters']
+    gripper['joints'] = [arm_joint_prefix + name for name in GRIPPER_JOINTS]
+
      # 生成最终 namespace
     cfg = {
         f'/{robot_id}/controller_manager': controller_manager_cfg,
         f'/{robot_id}/amr_diff_drive_controller': diff_controller_cfg,
         f'/{robot_id}/amr_arm_trajectory_controller': arm_controller_cfg,
+        f'/{robot_id}/amr_gripper_trajectory_controller': gripper_controller_cfg,
     }
 
     # 固定路径 /tmp/{robot_id}_controller.yaml
@@ -133,6 +147,10 @@ def launch_robot(context, *args, **kwargs):
     platform = robot_spec['cargo_platform']
     ballast = robot_spec['ballast']
     laser = robot_spec['sensors']['laser']
+    gripper = robot_spec['gripper']
+    gripper_base = gripper['base']
+    gripper_finger = gripper['finger']
+    wrist_camera = robot_spec['sensors']['wrist_camera']
 
     print(
     f"[spawn_amr] robot_id={robot_id}, "
@@ -169,6 +187,24 @@ def launch_robot(context, *args, **kwargs):
             ' ballast_z:=', str(ballast['z']),
             ' laser_x:=', str(laser['x']),
             ' laser_z:=', str(laser['z']),
+            ' gripper_base_x:=', str(gripper_base['x']),
+            ' gripper_base_y:=', str(gripper_base['y']),
+            ' gripper_base_z:=', str(gripper_base['z']),
+            ' gripper_base_mass:=', str(gripper_base['mass']),
+            ' gripper_finger_x:=', str(gripper_finger['x']),
+            ' gripper_finger_y:=', str(gripper_finger['y']),
+            ' gripper_finger_z:=', str(gripper_finger['z']),
+            ' gripper_finger_mass:=', str(gripper_finger['mass']),
+            ' gripper_open_width:=', str(gripper['open_width']),
+            ' gripper_stroke:=', str(gripper['stroke']),
+            ' cam_x:=', str(wrist_camera['xyz'][0]),
+            ' cam_y:=', str(wrist_camera['xyz'][1]),
+            ' cam_z:=', str(wrist_camera['xyz'][2]),
+            ' cam_pitch_deg:=', str(wrist_camera['pitch_deg']),
+            ' cam_size_x:=', str(wrist_camera['size'][0]),
+            ' cam_size_y:=', str(wrist_camera['size'][1]),
+            ' cam_size_z:=', str(wrist_camera['size'][2]),
+            ' cam_mass:=', str(wrist_camera['mass']),
             ' controller_params:=', controller_yaml,
         ]),
         value_type=str
@@ -255,6 +291,19 @@ def launch_robot(context, *args, **kwargs):
         output='screen'
     )
 
+    # P4：两指平行夹爪控制器（与臂共用同一 controller_manager）
+    load_gripper_controller = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=[
+            'amr_gripper_trajectory_controller',
+            '--controller-manager',
+            '/' + robot_id + '/controller_manager',
+            '--param-file', controller_yaml,
+        ],
+        output='screen'
+    )
+
 
     return [
         robot_state_publisher,
@@ -267,6 +316,9 @@ def launch_robot(context, *args, **kwargs):
         ),
         RegisterEventHandler(
             OnProcessExit(target_action=load_diff_drive, on_exit=[load_arm_controller])
+        ),
+        RegisterEventHandler(
+            OnProcessExit(target_action=load_arm_controller, on_exit=[load_gripper_controller])
         ),
     ]
 

@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <!--
+        P4：腕部 Eye-in-Hand RGB-D（唯一视觉基线）
+        1. TF 链：${arm_prefix}tool0 -> wrist_camera_link (fixed)
+                  -> wrist_camera_optical_link (fixed, REP 103: z 光轴前、x 右、y 下)
+        2. 安装参数（光心 xyz / 俯角 / 尺寸 / 质量）由 amr_v1.yaml 注入；
+           当前值为仿真示意，TBD-049 待 P4 实测冻结。
+        3. 只建 visual + 惯性、不建 collision：相机位于夹爪开合区内，
+           仿真不参与碰撞（避免与闭合手指干涉），实机支架/碰撞体待 P4 确认。
+    -->
+    <xacro:include filename="$(find amr_description)/urdf/common_inertia.xacro"/>
+
+    <xacro:macro name="wrist_camera_xacro" params="arm_prefix cam_x cam_y cam_z cam_pitch_rad cam_size_x cam_size_y cam_size_z cam_mass">
+        <link name="${arm_prefix}wrist_camera_link">
+            <visual>
+                <geometry><box size="${cam_size_x} ${cam_size_y} ${cam_size_z}"/></geometry>
+                <material name="arm_dark_grey"/>
+            </visual>
+            <xacro:box_inertia m="${cam_mass}" l="${cam_size_x}" w="${cam_size_y}" h="${cam_size_z}"/>
+        </link>
+        <joint name="${arm_prefix}wrist_camera_joint" type="fixed">
+            <parent link="${arm_prefix}tool0"/>
+            <child link="${arm_prefix}wrist_camera_link"/>
+            <origin xyz="${cam_x} ${cam_y} ${cam_z}" rpy="0 ${cam_pitch_rad} 0"/>
+        </joint>
+        <gazebo reference="${arm_prefix}wrist_camera_link">
+            <material>Gazebo/DarkGrey</material>
+        </gazebo>
+
+        <link name="${arm_prefix}wrist_camera_optical_link"/>
+        <joint name="${arm_prefix}wrist_camera_optical_joint" type="fixed">
+            <parent link="${arm_prefix}wrist_camera_link"/>
+            <child link="${arm_prefix}wrist_camera_optical_link"/>
+            <origin xyz="0 0 0" rpy="${-PI / 2} 0 ${-PI / 2}"/>
+        </joint>
+    </xacro:macro>
+</robot>

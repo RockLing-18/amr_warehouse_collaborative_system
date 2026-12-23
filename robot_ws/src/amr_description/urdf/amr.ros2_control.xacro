@@ -2,12 +2,14 @@
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
     <!--
         left_joint_name / right_joint_name  带前缀的轮关节名
+        left_finger_joint / right_finger_joint  带前缀的夹爪手指 prismatic 关节名（P4）
+        gripper_stroke    夹爪单指行程（m），作为 prismatic position command 上限（P4）
         prefix            TF 帧前缀（如 robot01_），用于控制器 joint / 坐标系参数
         namespace         controller_manager 的命名空间（如 robot01，空为根）
         controller_params 控制器参数文件路径（默认 amr_ros2_controller.yaml 模板；
                           生成脚本按机器人规格生成并传入）
     -->
-    <xacro:macro name="amr_ros2_control" params="left_joint_name right_joint_name prefix namespace controller_params">
+    <xacro:macro name="amr_ros2_control" params="left_joint_name right_joint_name left_finger_joint right_finger_joint gripper_stroke prefix namespace controller_params">
         <ros2_control name="${prefix}AmrRobotGazeboSystem" type="system">
                 <hardware>
                     <plugin>gazebo_ros2_control/GazeboSystem</plugin>
@@ -29,6 +31,23 @@
                     <state_interface name="position" />
                     <state_interface name="velocity" />
                     <state_interface name="effort" />
+                </joint>
+                <!-- P4：夹爪两指 prismatic 关节（position command 0..stroke） -->
+                <joint name="${left_finger_joint}">
+                    <command_interface name="position">
+                        <param name="min">0.0</param>
+                        <param name="max">${gripper_stroke}</param>
+                    </command_interface>
+                    <state_interface name="position" />
+                    <state_interface name="velocity" />
+                </joint>
+                <joint name="${right_finger_joint}">
+                    <command_interface name="position">
+                        <param name="min">0.0</param>
+                        <param name="max">${gripper_stroke}</param>
+                    </command_interface>
+                    <state_interface name="position" />
+                    <state_interface name="velocity" />
                 </joint>
         </ros2_control>
         <gazebo>

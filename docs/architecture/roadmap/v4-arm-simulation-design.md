@@ -3,7 +3,7 @@
 **Status:** Design（拍板已落，待 ADR-0005 确认后定稿）
 **所属路线图:** [`../version-roadmap.md`](../version-roadmap.md)
 **任务书:** [`v4-mobile-manipulation.md`](v4-mobile-manipulation.md)（本设计是其技术实现细化；第 2 节列出的偏离需走变更流程）
-**变更记录:** V0.1 2026-12-17 首版（六项拍板）；V0.2 2026-12-18 按四条补充拍板改写；V0.3 2026-12-18 按第二轮追问修订（外伸约束 / 相机布局 / 颜色货箱 / 臂安装位可达性）；V0.4 2026-12-18 按第三轮追问修订（作业侧 = +X 正前方 / 基座回转与扫掠 / 颜色识别成熟方案）；V0.5 2026-12-18 按第四轮追问修订（传感器位置示例 / 激光移到车头 / 三路 RGB-D / 抓取后腕部被遮挡的修复）；V0.6 2026-12-18 按第五轮追问修订（侧视几何冲突 / 撤销平台俯视相机 / 两路相机 + 放置不依赖视觉）；V0.7 2026-12-18 按第六轮追问修订（腕部相机确认为必须 / 新增车尾侧后方固定相机看平台落位 / 放置按精度分档 L1–L3）；V0.8 2026-12-18 按第七轮追问修订（车尾固定相机 z=0.24 低于箱顶的几何漏洞 / 改为车尾角部高位立柱 + 高度下限公式 / 新增堆叠可见性边界与层号 LIFO 约束）；V0.9 2026-12-19 按第八轮拍板修订（精度目标冻结为 L3/末端≤2cm / 放置阶段视觉闭环重启 / 货架锚点方案 / 端到端误差预算 / 各 WORK 点货架条件核对）；**V0.10 2026-12-19 按第九轮追问修订（前向 RGB-D 与臂的干涉复核 / 确认前向相机保留车头 eye-to-hand 固定、不装到臂上 / 新增侧视三维净空验算与固定相机 vs 腕部相机的分工判据）**。配套可视化：[`../../assets/prototype/v4-arm-layout-design.html`](../../assets/prototype/v4-arm-layout-design.html)。
+**变更记录:** V0.1 2026-12-17 首版（六项拍板）；V0.2 2026-12-18 按四条补充拍板改写；V0.3 2026-12-18 按第二轮追问修订（外伸约束 / 相机布局 / 颜色货箱 / 臂安装位可达性）；V0.4 2026-12-18 按第三轮追问修订（作业侧 = +X 正前方 / 基座回转与扫掠 / 颜色识别成熟方案）；V0.5 2026-12-18 按第四轮追问修订（传感器位置示例 / 激光移到车头 / 三路 RGB-D / 抓取后腕部被遮挡的修复）；V0.6 2026-12-18 按第五轮追问修订（侧视几何冲突 / 撤销平台俯视相机 / 两路相机 + 放置不依赖视觉）；V0.7 2026-12-18 按第六轮追问修订（腕部相机确认为必须 / 新增车尾侧后方固定相机看平台落位 / 放置按精度分档 L1–L3）；V0.8 2026-12-18 按第七轮追问修订（车尾固定相机 z=0.24 低于箱顶的几何漏洞 / 改为车尾角部高位立柱 + 高度下限公式 / 新增堆叠可见性边界与层号 LIFO 约束）；V0.9 2026-12-19 按第八轮拍板修订（精度目标冻结为 L3/末端≤2cm / 放置阶段视觉闭环重启 / 货架锚点方案 / 端到端误差预算 / 各 WORK 点货架条件核对）；V0.10 2026-12-19 按第九轮追问修订（前向 RGB-D 与臂的干涉复核 / 确认前向相机保留车头 eye-to-hand 固定、不装到臂上 / 新增侧视三维净空验算与固定相机 vs 腕部相机的分工判据）；**V0.13 2026-12-23 按 P4 落地补充（腕部夹爪 + Eye-in-Hand RGB-D 建模、控制器与插件接线；参数为仿真示意值，TBD-049 仍待实测冻结）**。配套可视化：[`../../assets/prototype/v4-arm-layout-design.html`](../../assets/prototype/v4-arm-layout-design.html)。
 **仿真底座:** ROS 2 Humble + Gazebo Classic（与现有工程一致）
 
 ---
@@ -209,6 +209,18 @@ V0.12 相对 V0.11 的修订（2026-12-21 第十二轮拍板 · **改造方案�
 | AM | 防倾覆 | 四层防线：几何/配重 → 轨迹过滤 → 50 Hz 实时互锁 → 失效安全；红线 `d_min ≥ 0.15 m` | 不设实体急停，软件 `SAFE_STOP` 为最高优先级且不可绕过 |
 | AN | 已落代码 | `amr_v1.yaml`、`base.urdf.xacro`、`amr.urdf.xacro`、`spawn_amr.launch.py`、`nav2_params.yaml`、`gazebo_sensor_plugin.xacro` | 前向相机已从 URDF/插件移除；腕部相机 P4 建 link |
 | AO | 仍未冻结 | UR5e 型号变更、腕部相机安装偏置、激光 `<scan>` 扇区裁剪、地图通道重规划 | TBD-048 / TBD-049 保留；官方 URDF link 质心替换估值后方可最终冻结 |
+
+### 1.13 2026-12-23 P4 首轮落地（夹爪 + 腕部 Eye-in-Hand RGB-D）
+
+> 状态：**Implemented（仿真建模与控制器接线）**；几何/偏置为**示意初值**，TBD-049 待实测冻结。改 `config/amr_v1.yaml` 即可统一更新（xacro / 控制器 / 启动均从该文件注入）。
+
+| 项 | 落地内容 | 文件 |
+| --- | --- | --- |
+| 夹爪 | 两指平行夹爪简化模型：`${prefix}arm_gripper_base_link` 固定挂 `${prefix}arm_tool0`；`${prefix}arm_finger_left_joint` / `finger_right_joint` 为 **prismatic ±Y**，范围 `[0, stroke]`（0 张开、stroke 闭合）；示意尺寸 base 0.06×0.10×0.04 m / 0.7 kg，finger 0.024×0.012×0.055 m / 0.05 kg，`open_width=0.08`、`stroke=0.03`（闭合间隙 0.02 m） | `urdf/actuator/gripper.urdf.xacro`、`amr_v1.yaml`（`gripper`） |
+| 夹爪硬件接口/控制器 | `ros2_control` 为两指各加 `position` command（0..stroke）+ `position/velocity` state；新增 `amr_gripper_trajectory_controller`（`joint_trajectory_controller`，joints 由 launch 按 `robot_id` 注入 `robot01_arm_finger_left_joint` 等） | `amr.ros2_control.xacro`、`amr_ros2_controller.yaml`、`spawn_amr.launch.py` |
+| 腕部相机 | `${prefix}arm_wrist_camera_link` 固定挂 `${prefix}arm_tool0`，`xyz=(0,0,+0.09)`、`pitch=30°`（绕 Y，取自改造方案）；`${prefix}arm_wrist_camera_optical_link` 按 REP 103；仅 visual + 惯性、无 collision（位于夹爪开合区，仿真避免与闭合手指干涉；实机支架/碰撞体 TBD-049） | `urdf/sensor/wrist_camera.urdf.xacro`、`amr_v1.yaml`（`sensors.wrist_camera`） |
+| 腕部 RGB-D 插件 | `<sensor type="depth">` + `libgazebo_ros_camera.so`，800×600、hfov≈86°、10 Hz、clip 0.05–8 m、frame=`${prefix}arm_wrist_camera_optical_link`，话题在 `/${namespace}` 隔离 | `urdf/plugins/gazebo_sensor_plugin.xacro` |
+| 待 P4 实测冻结 | 腕部相机偏置/俯角/是否 remapping 显式声明 topic、夹爪实机尺寸与夹持力参数、相机 collision/支架、`goods_id` 颜色分类与抓取闭环（TBD-049/044/045/052） | — |
 
 ---
 

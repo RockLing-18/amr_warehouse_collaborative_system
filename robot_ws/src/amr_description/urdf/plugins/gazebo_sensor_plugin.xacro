@@ -112,7 +112,43 @@
             </sensor>
         </gazebo>
 
-        <!-- V0.11：车头前向相机取消，仅保留腕部 Eye-in-Hand（P4 建 link），故不再生成前视深度相机插件 -->
+        <!-- P4：腕部 Eye-in-Hand RGB-D（唯一视觉基线），挂 ${prefix}arm_wrist_camera_link。
+             type=depth + libgazebo_ros_camera.so 同一路产出 RGB / depth / camera_info / points；
+             话题在 /${namespace} 下隔离；默认话题名由插件生成，P4 实测确认是否需要显式 remapping。 -->
+        <gazebo reference="${prefix}arm_wrist_camera_link">
+            <sensor name="wrist_camera_sensor" type="depth">
+                <plugin name="wrist_camera" filename="libgazebo_ros_camera.so">
+                    <ros>
+                        <namespace>/${namespace}</namespace>
+                    </ros>
+                    <frame_name>${prefix}arm_wrist_camera_optical_link</frame_name>
+                </plugin>
+                <always_on>true</always_on>
+                <update_rate>10</update_rate>
+                <camera name="wrist_camera">
+                    <horizontal_fov>1.5009831567</horizontal_fov>
+                    <image>
+                        <width>800</width>
+                        <height>600</height>
+                        <format>R8G8B8</format>
+                    </image>
+                    <clip>
+                        <near>0.05</near>
+                        <far>8.0</far>
+                    </clip>
+                    <distortion>
+                        <k1>0.0</k1>
+                        <k2>0.0</k2>
+                        <k3>0.0</k3>
+                        <p1>0.0</p1>
+                        <p2>0.0</p2>
+                        <center>0.5 0.5</center>
+                    </distortion>
+                </camera>
+            </sensor>
+        </gazebo>
+
+        <!-- V0.11：车头前向相机取消（仅保留腕部 Eye-in-Hand，P4 已建 link），故不再生成前视深度相机插件 -->
         <!-- <gazebo reference="${prefix}camera_link">
             <sensor type="depth" name="camera_sensor">
                 <plugin name="depth_camera" filename="libgazebo_ros_camera.so">
