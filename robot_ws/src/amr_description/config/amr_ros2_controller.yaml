@@ -43,10 +43,12 @@ amr_arm_trajectory_controller:
     state_interfaces: [position, velocity]
 
 # P4：两指平行夹爪轨迹控制器（两指 prismatic position）；joints 由 spawn_amr.launch.py 按 robot_id 注入
+# state_publish_rate 发布 controller_state（desired/actual 位置与速度），供 gripper_contact_guard 做接触检测
 amr_gripper_trajectory_controller:
   ros__parameters:
     use_sim_time: true
     joints: []
     command_interfaces: [position]
     state_interfaces: [position, velocity]
+    state_publish_rate: 50.0
 

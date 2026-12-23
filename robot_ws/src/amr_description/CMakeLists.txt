@@ -26,5 +26,9 @@ endif()
 install(DIRECTORY launch urdf rviz config DESTINATION share/${PROJECT_NAME}
 )
 
+# P4：夹爪接触保护节点（位置误差等效力反馈）
+install(PROGRAMS scripts/gripper_contact_guard.py DESTINATION lib/${PROJECT_NAME}
+)
+
 
 ament_package()

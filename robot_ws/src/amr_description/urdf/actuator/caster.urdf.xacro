@@ -24,13 +24,16 @@
             <child link="${prefix}${caster_name}_caster_link"/>
             <origin xyz="${xyz}"/>
         </joint>    
-        <!-- 四角球形脚轮：mu=0 时等同于四个无摩擦冰球，仅靠中间两驱动轮无法抵抗
-             机械臂启停的水平惯性反力，底盘会持续后滑（无驻车制动）。
-             设 mu=0.5 提供静摩擦驻车，同时不显著妨碍差速转向；若底盘前进吃力可降到 0.3。 -->
+        <!-- 四角球形脚轮：
+             mu=0 时等同四个无摩擦冰球，机械臂启停会持续后滑；
+             mu=0.5 能驻车但前进阻力过大（x=0.2 m/s 推不动，且 caster_joint 默认绕 X 轴、
+             沿 +X 前进时球体无法滚动只能滑移）。
+             2026-12-23 折中定稿 mu=0.3：兼顾驻车与 Nav2 0.26 m/s 平滑起步；
+             若臂动作仍有轻微后滑，用臂轨迹 3~4s 缓启缓停 + 零速保持，不再加大脚轮摩擦。 -->
         <gazebo reference="${prefix}${caster_name}_caster_link">
             <material>Gazebo/Yellow</material>
-            <mu1 value="0.5"/>
-            <mu2 value="0.5"/>
+            <mu1 value="0.3"/>
+            <mu2 value="0.3"/>
             <kp value="100000000.0"/>
             <kd value="1.0"/>
         </gazebo>        

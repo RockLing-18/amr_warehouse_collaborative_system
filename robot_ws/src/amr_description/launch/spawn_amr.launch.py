@@ -306,6 +306,21 @@ def launch_robot(context, *args, **kwargs):
         output='screen'
     )
 
+    # P4：夹爪接触保护（位置误差等效力反馈），夹到货物立即停止继续闭合
+    gripper_contact_guard = Node(
+        package='amr_description',
+        executable='gripper_contact_guard.py',
+        namespace=robot_id,
+        parameters=[{
+            'controller_name': 'amr_gripper_trajectory_controller',
+            'error_threshold': 0.002,
+            'stall_velocity': 0.002,
+            'stall_duration': 0.06,
+            'cooldown': 0.5,
+            'max_position': float(gripper['stroke']),
+        }],
+        output='screen'
+    )
 
     return [
         robot_state_publisher,
@@ -321,6 +336,9 @@ def launch_robot(context, *args, **kwargs):
         ),
         RegisterEventHandler(
             OnProcessExit(target_action=load_arm_controller, on_exit=[load_gripper_controller])
+        ),
+        RegisterEventHandler(
+            OnProcessExit(target_action=load_gripper_controller, on_exit=[gripper_contact_guard])
         ),
     ]
 
