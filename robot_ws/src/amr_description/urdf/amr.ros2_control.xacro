@@ -19,7 +19,7 @@
                      它不给关节加力矩，只把轮子 link 角速度直接写成目标值（运动学"拨一下"），
                      随后被地面摩擦刹停，每周期仅向车体注入 ~10 N 等效推力（0.2 m/s 指令时），
                      小于脚轮阻力 → 0.2 堵转、0.3 蠕动、0.5 才勉强走；effort 上限在该路径不生效。
-                     velocity_pid 走 write(): cmd = Pid::computeCommand(vel_goal - vel, sim_period_ns)
+                     velocity_pid 走 write() 路径，cmd = Pid::computeCommand(vel_goal - vel, sim_period_ns)
                      -> SetForce(0, cmd)，是真实力矩闭环，并受 wheel.urdf.xacro <limit effort="20"> 截断。
                      注意 extractPID 的参数前缀是 "vel_"（gazebo_system.hpp），不是 "velocity_pid_"。
                      增益选型（整车 80.5 kg，r=0.064，折算转动惯量 J≈m·r²/2≈0.165 kg·m²，dt=0.01 s）：

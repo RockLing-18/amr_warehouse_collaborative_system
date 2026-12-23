@@ -5,7 +5,7 @@
         1. TF 链：${arm_prefix}tool0 -> wrist_camera_link (fixed)
                   -> wrist_camera_lens_link (fixed, 黑色纽扣镜头，独立 link 以免 Gazebo
                      整 link 材质覆盖把镜头刷成蓝色)
-                  -> wrist_camera_optical_link (fixed, REP 103: z 光轴前、x 右、y 下)
+                  -> wrist_camera_optical_link (fixed, REP 103 定义：z 光轴前、x 右、y 下)
         2. 安装参数（光心 xyz / rpy / 尺寸 / 质量）由 amr_v1.yaml 注入；
            相机贴夹爪基座 -X 侧面（竖向长条），俯角 70°，光轴在 tool0 下为 (0.342, 0, +0.940)，
            从侧上方斜视两指前方夹持中心，避开基座/手指遮挡。
