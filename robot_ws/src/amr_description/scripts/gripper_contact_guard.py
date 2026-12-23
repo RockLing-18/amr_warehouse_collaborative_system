@@ -49,6 +49,8 @@ class GripperContactGuard(Node):
             self, FollowJointTrajectory, f'{controller}/follow_joint_trajectory'
         )
         self._contact_pub = self.create_publisher(Bool, '~/grasp_contact', 10)
+        # 1 Hz 心跳发布当前接触状态：即使无状态变化，echo 也能看到 false/true，便于现场确认节点存活
+        self.create_timer(1.0, self._publish_contact_state)
 
         self._joint_names = []
         self._stall_start = None
@@ -62,6 +64,9 @@ class GripperContactGuard(Node):
 
     def _now(self):
         return self.get_clock().now()
+
+    def _publish_contact_state(self):
+        self._contact_pub.publish(Bool(data=self._contact))
 
     def _on_controller_state(self, msg: JointTrajectoryControllerState):
         names = list(msg.joint_names)

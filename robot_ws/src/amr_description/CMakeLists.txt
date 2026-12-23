@@ -27,6 +27,11 @@ install(DIRECTORY launch urdf rviz config DESTINATION share/${PROJECT_NAME}
 )
 
 # P4：夹爪接触保护节点（位置误差等效力反馈）
+if(UNIX)
+  # 跨平台同步可能丢失可执行位（git 100644）；symlink-install 下权限跟随源文件，
+  # 这里在配置阶段补 +x，避免 ros2 launch 报 executable not found
+  execute_process(COMMAND chmod +x ${CMAKE_CURRENT_SOURCE_DIR}/scripts/gripper_contact_guard.py)
+endif()
 install(PROGRAMS scripts/gripper_contact_guard.py DESTINATION lib/${PROJECT_NAME}
 )
 

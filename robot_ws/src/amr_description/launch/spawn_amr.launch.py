@@ -307,11 +307,13 @@ def launch_robot(context, *args, **kwargs):
     )
 
     # P4：夹爪接触保护（位置误差等效力反馈），夹到货物立即停止继续闭合
+    # 直接随 launch 启动，不依赖控制器激活事件链；控制器未就绪时只订阅等待，不报错
     gripper_contact_guard = Node(
         package='amr_description',
         executable='gripper_contact_guard.py',
         namespace=robot_id,
         parameters=[{
+            'use_sim_time': True,
             'controller_name': 'amr_gripper_trajectory_controller',
             'error_threshold': 0.002,
             'stall_velocity': 0.002,
@@ -325,6 +327,7 @@ def launch_robot(context, *args, **kwargs):
     return [
         robot_state_publisher,
         spawn_entity,
+        gripper_contact_guard,
         RegisterEventHandler(
             OnProcessExit(target_action=spawn_entity, on_exit=[load_joint_state])
         ),
@@ -336,9 +339,6 @@ def launch_robot(context, *args, **kwargs):
         ),
         RegisterEventHandler(
             OnProcessExit(target_action=load_arm_controller, on_exit=[load_gripper_controller])
-        ),
-        RegisterEventHandler(
-            OnProcessExit(target_action=load_gripper_controller, on_exit=[gripper_contact_guard])
         ),
     ]
 
