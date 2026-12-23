@@ -67,10 +67,10 @@ robot:
   gripper:
     mount_frame: tool0
     base: {x: 0.06, y: 0.10, z: 0.04, mass: 0.7}
-    finger: {x: 0.024, y: 0.012, z: 0.055, mass: 0.05}
+    finger: {x: 0.024, y: 0.012, z: 0.10, mass: 0.06}
     open_width: 0.08
     stroke: 0.03
-    note: "P4 落地：两指平行夹爪简化模型，实机参数确定后改本文件即可"
+    note: "P4 落地：两指平行夹爪简化模型，指长 0.10 m（含基座伸出总长约 0.145 m）；实机参数确定后改本文件即可"
 
   sensors:
     laser:
@@ -78,16 +78,20 @@ robot:
       y: 0.0
       z: 0.16
     # P4：腕部 Eye-in-Hand RGB-D（唯一视觉基线）
-    # 光心 (0,0,+0.09)、俯角 30° 取自 v4-amr-retrofit-and-tipover-safety-plan；
-    # 偏置/俯角为仿真示意值，TBD-049 待 P4 实测冻结（改本文件即可，xacro 自动注入）。
+    # 【2026-12-23 侧装修订】原正上方 (0,0,0.09) 被夹爪基座遮挡视野，改为参考 RealSense D405
+    # 的侧上方安装：相机位于 tool0 的 +Y 侧、z=0.055，rpy=[0,-64,-90] 使光轴
+    # （camera_link +x）指向 tool0 坐标 (0, -0.438, +0.899)，即从侧面斜向前方两指间夹持区。
+    # 偏置/姿态为仿真示意值，TBD-049 待 P4 实测冻结（改本文件即可，xacro 自动注入）。
     wrist_camera:
       enabled: true
       mount_frame: tool0
-      xyz: [0.0, 0.0, 0.09]
-      pitch_deg: 30.0
-      size: [0.02, 0.016, 0.018]
+      xyz: [0.0, 0.075, 0.055]
+      roll_deg: 0.0
+      pitch_deg: -64.0
+      yaw_deg: -90.0
+      size: [0.022, 0.055, 0.025]
       mass: 0.1
-      note: "P4 落地：Eye-in-Hand 挂 tool0；偏置/俯角待实测冻结"
+      note: "P4 侧装：Eye-in-Hand 挂 tool0 +Y 侧上方，蓝色外壳与夹爪深灰区分；偏置/姿态待实测冻结"
 
   stability:
     min_margin: 0.15

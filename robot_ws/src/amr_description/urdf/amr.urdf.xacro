@@ -46,12 +46,14 @@
     <xacro:arg name="gripper_open_width" default="0.08"/>
     <xacro:arg name="gripper_stroke" default="0.03"/>
     <xacro:arg name="cam_x" default="0.0"/>
-    <xacro:arg name="cam_y" default="0.0"/>
-    <xacro:arg name="cam_z" default="0.09"/>
-    <xacro:arg name="cam_pitch_deg" default="30.0"/>
-    <xacro:arg name="cam_size_x" default="0.02"/>
-    <xacro:arg name="cam_size_y" default="0.016"/>
-    <xacro:arg name="cam_size_z" default="0.018"/>
+    <xacro:arg name="cam_y" default="0.075"/>
+    <xacro:arg name="cam_z" default="0.055"/>
+    <xacro:arg name="cam_roll_deg" default="0.0"/>
+    <xacro:arg name="cam_pitch_deg" default="-64.0"/>
+    <xacro:arg name="cam_yaw_deg" default="-90.0"/>
+    <xacro:arg name="cam_size_x" default="0.022"/>
+    <xacro:arg name="cam_size_y" default="0.055"/>
+    <xacro:arg name="cam_size_z" default="0.025"/>
     <xacro:arg name="cam_mass" default="0.1"/>
 
     <!-- 将 xacro arg 转换成 property，供后续表达式使用 -->
@@ -97,7 +99,9 @@
     <xacro:property name="cam_x" value="$(arg cam_x)"/>
     <xacro:property name="cam_y" value="$(arg cam_y)"/>
     <xacro:property name="cam_z" value="$(arg cam_z)"/>
+    <xacro:property name="cam_roll_deg" value="$(arg cam_roll_deg)"/>
     <xacro:property name="cam_pitch_deg" value="$(arg cam_pitch_deg)"/>
+    <xacro:property name="cam_yaw_deg" value="$(arg cam_yaw_deg)"/>
     <xacro:property name="cam_size_x" value="$(arg cam_size_x)"/>
     <xacro:property name="cam_size_y" value="$(arg cam_size_y)"/>
     <xacro:property name="cam_size_z" value="$(arg cam_size_z)"/>
@@ -143,9 +147,13 @@
     <material name="red_solid">
         <color rgba="0.9 0.1 0.1 1.0"/>
     </material>
-    <!-- P4：夹爪与腕部相机：不透明深灰（与 UR5e 臂体同色系），避免半透明材质在 Gazebo 下发白 -->
+    <!-- P4：夹爪：不透明深灰（与 UR5e 臂体同色系），避免半透明材质在 Gazebo 下发白 -->
     <material name="arm_dark_grey">
         <color rgba="0.15 0.15 0.16 1.0"/>
+    </material>
+    <!-- P4：腕部相机外壳：蓝色（与 Gazebo/SkyBlue 同色系），与深灰夹爪明确区分 -->
+    <material name="camera_blue">
+        <color rgba="0.10 0.55 0.85 1.0"/>
     </material>
      <material name="yellow">
         <color rgba="1.0 1.0 0.0 0.8"/>
@@ -279,7 +287,8 @@
         open_width="${gripper_open_width}" stroke="${gripper_stroke}"/>
     <xacro:wrist_camera_xacro
         arm_prefix="${prefix}arm_"
-        cam_x="${cam_x}" cam_y="${cam_y}" cam_z="${cam_z}" cam_pitch_rad="${radians(cam_pitch_deg)}"
+        cam_x="${cam_x}" cam_y="${cam_y}" cam_z="${cam_z}"
+        cam_roll_rad="${radians(cam_roll_deg)}" cam_pitch_rad="${radians(cam_pitch_deg)}" cam_yaw_rad="${radians(cam_yaw_deg)}"
         cam_size_x="${cam_size_x}" cam_size_y="${cam_size_y}" cam_size_z="${cam_size_z}" cam_mass="${cam_mass}"/>
     <!-- 调用插件模块 -->
     <!-- <xacro:gazebo_control_plugin left_joint_name="${prefix}left_wheel_joint" right_joint_name="${prefix}right_wheel_joint" wheel_separation="${wheel_joint_y * 2}" wheel_diameter="${wheel_radius * 2}" base_frame="${prefix}base_footprint" namespace="${namespace}"/> -->
