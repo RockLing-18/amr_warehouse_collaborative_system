@@ -13,7 +13,7 @@
                     <frame_name>${prefix}laser_link</frame_name>
                 </plugin>
                 <always_on>true</always_on>
-                <visualize>true</visualize>
+                <visualize>false</visualize>
                 <update_rate>5</update_rate>
                 <pose>0 0 0 0 0 0</pose>
 				<!-- 激光传感器配置 -->
@@ -113,7 +113,7 @@
         </gazebo>
 
         <!-- P4：腕部 Eye-in-Hand RGB-D（唯一视觉基线），挂 ${prefix}arm_wrist_camera_link。
-             侧装于夹爪 +Y 侧上方，光轴斜向前方两指间夹持区（避让夹爪基座遮挡）。
+             贴装于夹爪基座 -X 侧面，俯角 70° 斜视两指前方夹持区（避让夹爪基座遮挡）。
              type=depth + libgazebo_ros_camera.so 同一路产出 RGB / depth / camera_info / points；
              话题在 /${namespace} 下隔离；默认话题名由插件生成，P4 实测确认是否需要显式 remapping。 -->
         <gazebo reference="${prefix}arm_wrist_camera_link">

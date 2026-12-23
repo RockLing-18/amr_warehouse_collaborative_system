@@ -5,7 +5,8 @@
         1. TF 链：${arm_prefix}tool0 -> wrist_camera_link (fixed)
                   -> wrist_camera_optical_link (fixed, REP 103: z 光轴前、x 右、y 下)
         2. 安装参数（光心 xyz / rpy / 尺寸 / 质量）由 amr_v1.yaml 注入；
-           相机位于夹爪 +Y 侧上方，光轴斜向前方两指间夹持区，避开夹爪基座遮挡。
+           相机贴夹爪基座 -X 侧面（竖向长条），俯角 70°，光轴在 tool0 下为 (0.342, 0, +0.940)，
+           从侧上方斜视两指前方夹持中心，避开基座/手指遮挡。
            偏置/姿态为仿真示意值，TBD-049 待 P4 实测冻结。
         3. 相机外壳用蓝色（camera_blue / Gazebo/SkyBlue）与深灰夹爪区分；
            只建 visual + 惯性、不建 collision（避免与夹爪/支架发生非预期碰撞），

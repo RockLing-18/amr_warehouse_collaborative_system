@@ -45,12 +45,12 @@
     <xacro:arg name="gripper_finger_mass" default="0.05"/>
     <xacro:arg name="gripper_open_width" default="0.08"/>
     <xacro:arg name="gripper_stroke" default="0.03"/>
-    <xacro:arg name="cam_x" default="0.0"/>
-    <xacro:arg name="cam_y" default="-0.070"/>
-    <xacro:arg name="cam_z" default="0.060"/>
+    <xacro:arg name="cam_x" default="-0.042"/>
+    <xacro:arg name="cam_y" default="0.0"/>
+    <xacro:arg name="cam_z" default="0.030"/>
     <xacro:arg name="cam_roll_deg" default="0.0"/>
-    <xacro:arg name="cam_pitch_deg" default="-64.0"/>
-    <xacro:arg name="cam_yaw_deg" default="90.0"/>
+    <xacro:arg name="cam_pitch_deg" default="-70.0"/>
+    <xacro:arg name="cam_yaw_deg" default="0.0"/>
     <xacro:arg name="cam_size_x" default="0.022"/>
     <xacro:arg name="cam_size_y" default="0.055"/>
     <xacro:arg name="cam_size_z" default="0.025"/>
