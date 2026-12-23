@@ -24,10 +24,13 @@
             <child link="${prefix}${caster_name}_caster_link"/>
             <origin xyz="${xyz}"/>
         </joint>    
+        <!-- 四角球形脚轮：mu=0 时等同于四个无摩擦冰球，仅靠中间两驱动轮无法抵抗
+             机械臂启停的水平惯性反力，底盘会持续后滑（无驻车制动）。
+             设 mu=0.5 提供静摩擦驻车，同时不显著妨碍差速转向；若底盘前进吃力可降到 0.3。 -->
         <gazebo reference="${prefix}${caster_name}_caster_link">
             <material>Gazebo/Yellow</material>
-            <mu1 value="0.0"/>
-            <mu2 value="0.0"/>
+            <mu1 value="0.5"/>
+            <mu2 value="0.5"/>
             <kp value="100000000.0"/>
             <kd value="1.0"/>
         </gazebo>        
