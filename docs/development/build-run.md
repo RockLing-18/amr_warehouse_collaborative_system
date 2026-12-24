@@ -190,6 +190,8 @@ source /home/zyr/code/amr_warehouse_collaborative_system/simulation_ws/install/s
 ros2 launch warehouse_simulation warehouse.launch.py
 ```
 
+V4 抓取闭环还需先完成 §9 的 `gazebo_ros2_link_attacher` 安装（缺少时 attach/detach 服务不存在，货箱不会被夹住带走）。
+
 ## 8. 关键参数
 
 ### amr_agent
@@ -219,3 +221,77 @@ carry_capacity
 pose_publish_rate_hz
 use_sim_time
 ```
+
+## 9. V4 抓取闭环：gazebo_ros2_link_attacher（系统级第三方插件）
+
+### 9.1 解决什么问题
+
+V4 仿真中夹爪抓到货箱后要随机械臂抬升、搬移、放到车斗，依赖 Gazebo 在运行时用 fixed joint 把「货箱 `cargo_link`」与「指尖 link」临时锁定。该能力由第三方插件 `gazebo_ros2_link_attacher`（ROS2 Humble 移植版 `yliu213/gazebo_ros2_link_attacher`）提供：
+
+- 服务 `/gazebo_ros2_link_attacher/attach`、`/gazebo_ros2_link_attacher/detach`
+- 服务类型 `gazebo_ros2_link_attacher/srv/Attach`（请求 `model_name_1`、`link_name_1`、`model_name_2`、`link_name_2`；响应 `bool ok`）
+
+**缺少它时**：夹爪闭合仍会触发接触保护（`gripper_contact_guard` 只是位置误差等效力反馈），但货箱不受约束，机械臂抬起后箱子仍留原地，抓取-放置闭环不成立。
+
+该插件是仿真环境的第三方依赖，不放入 `robot_ws`，按系统级方式装入 `/opt/ros/humble`。
+
+### 9.2 安装（每台新机器 / 新环境一次）
+
+```bash
+source /opt/ros/humble/setup.bash
+mkdir -p ~/ros2_third_party_ws/src
+cd ~/ros2_third_party_ws/src
+git clone https://github.com/yliu213/gazebo_ros2_link_attacher.git
+cd ~/ros2_third_party_ws
+colcon build --packages-select gazebo_ros2_link_attacher --merge-install
+
+sudo cp install/lib/libgazebo_ros2_link_attacher_plugin.so /opt/ros/humble/lib/
+sudo cp -r install/share/gazebo_ros2_link_attacher /opt/ros/humble/share/
+# ament 包索引标记，ros2 pkg / ros2 interface / ros2 service call 解析 srv 类型时必需
+sudo install -m 644 /dev/null /opt/ros/humble/share/ament_index/resource_index/packages/gazebo_ros2_link_attacher
+```
+
+装完验证（只 source ROS，不 source `~/ros2_third_party_ws`）：
+
+```bash
+source /opt/ros/humble/setup.bash
+ros2 pkg prefix gazebo_ros2_link_attacher      # 期望输出 /opt/ros/humble
+ros2 interface show gazebo_ros2_link_attacher/srv/Attach
+```
+
+### 9.3 world 插件声明（仓库已带，部署副本需确认）
+
+`simulation.yaml` 加载的 world 是 `/opt/amr/data/warehouses/warehouse_01/world/custom_room.world`。仓库真源 `data/warehouse_01/world/custom_room.world`（及镜像 `simulation_ws/src/warehouse_simulation/warehouses/warehouse_01/world/custom_room.world`）已在 `<world name='default'>` 下声明：
+
+```xml
+<plugin name="gazebo_ros2_link_attacher" filename="libgazebo_ros2_link_attacher_plugin.so"/>
+```
+
+迁移/部署后必须确认实际加载的那份 world 也含该行：
+
+```bash
+grep -n "link_attacher" /opt/amr/data/warehouses/warehouse_01/world/custom_room.world
+```
+
+缺失时把上面的 `<plugin .../>` 补进该文件并重启 Gazebo（插件只在 gzserver 启动时加载）。
+
+### 9.4 启动后验证与用法
+
+```bash
+ros2 service list | grep -i attach
+# 期望：/gazebo_ros2_link_attacher/attach 与 /gazebo_ros2_link_attacher/detach
+```
+
+抓取时调用 attach（指尖 link 名称以 Gazebo 内实际为准，URDF 中为 `robot01_arm_finger_left_link`）：
+
+```bash
+ros2 service call /gazebo_ros2_link_attacher/attach gazebo_ros2_link_attacher/srv/Attach \
+  "{model_name_1: 'amr_robot01_00001', link_name_1: 'robot01_arm_finger_left_link', model_name_2: 'cargo_red_01', link_name_2: 'cargo_link'}"
+```
+
+释放时调用 `/detach`，四个字段及顺序与 attach 完全一致。
+
+排查提示：
+- Gazebo 内 model 名带 `_<instance_id>` 后缀（`amr_robot01_00001`）；`/gazebo/model_states` 当前 world 不存在属正常（未加载 `libgazebo_ros_state.so`），位姿用 `gz model -m <model_name> -p` 查。
+- 服务不存在：world 缺 `<plugin>`、未重启 Gazebo，或终端未 source `/opt/ros/humble`（确认 `echo $GAZEBO_PLUGIN_PATH` 含 `/opt/ros/humble/lib`）。
+- `attach` 返回 `ok=False`：model 或 link 名与 Gazebo 内实际不一致，用 Gazebo 左侧模型树或 `gz model -m <name> -p` 核对。
