@@ -1,0 +1,64 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="$(arg name)">
+    <!--
+        公共彩色货箱（单刚体，无关节）
+        1. link 名固定为 cargo_link，link 原点在箱体几何中心；spawn 时 z = 支撑面高度 + size_z/2
+           （由 spawn_cargo.launch.py 的 surface_z 参数加半高，避免半嵌入支撑面）。
+        2. 尺寸 / 质量 / 颜色由 config/cargo_boxes.yaml 经 launch 注入，默认值与该文件一致。
+        3. 颜色在 Gazebo 侧生效必须走 <gazebo reference> 的 Gazebo/<Color> 内置材质；
+           URDF <material> 的 rgba 只服务解析器，不要指望它改 Gazebo 颜色。
+        4. 姿态/质量严禁写入静态值：箱子由物理引擎驱动，attach 只由外部 link_attacher 插件附加。
+    -->
+    <xacro:arg name="name" default="cargo_red_01"/>
+    <xacro:arg name="size_x" default="0.10"/>
+    <xacro:arg name="size_y" default="0.10"/>
+    <xacro:arg name="size_z" default="0.10"/>
+    <xacro:arg name="mass" default="2.5"/>
+    <xacro:arg name="gz_material" default="Gazebo/Red"/>
+    <xacro:arg name="mu" default="0.8"/>
+
+    <!-- 将 xacro arg 转成 property，供后续表达式使用 -->
+    <xacro:property name="size_x" value="$(arg size_x)"/>
+    <xacro:property name="size_y" value="$(arg size_y)"/>
+    <xacro:property name="size_z" value="$(arg size_z)"/>
+    <xacro:property name="mass" value="$(arg mass)"/>
+    <xacro:property name="gz_material" value="$(arg gz_material)"/>
+    <xacro:property name="mu" value="$(arg mu)"/>
+
+    <!-- URDF 解析器占位材质（Gazebo 渲染由下方 Gazebo/<Color> 覆盖） -->
+    <material name="cargo_surface">
+        <color rgba="0.5 0.5 0.5 1.0"/>
+    </material>
+
+    <link name="cargo_link">
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <box size="${size_x} ${size_y} ${size_z}"/>
+            </geometry>
+            <material name="cargo_surface"/>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry>
+                <box size="${size_x} ${size_y} ${size_z}"/>
+            </geometry>
+        </collision>
+        <inertial>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <mass value="${mass}"/>
+            <inertia
+                ixx="${mass / 12.0 * (size_y * size_y + size_z * size_z)}"
+                ixy="0.0" ixz="0.0"
+                iyy="${mass / 12.0 * (size_x * size_x + size_z * size_z)}"
+                iyz="0.0"
+                izz="${mass / 12.0 * (size_x * size_x + size_y * size_y)}"/>
+        </inertial>
+    </link>
+
+    <gazebo reference="cargo_link">
+        <material>${gz_material}</material>
+        <mu1 value="${mu}"/>
+        <mu2 value="${mu}"/>
+    </gazebo>
+</robot>

@@ -1,0 +1,29 @@
+# ============================================================
+# 公共彩色货箱规格（尺寸 / 质量 / 颜色单一来源）
+# 生成脚本（spawn_cargo.launch.py）读取本文件，按 color 选取规格注入 xacro 与位姿。
+# 货箱是公共物体，不属于任何 AMR 实例；本包独立 spawn，simulation_manager 可按需调用。
+#
+# V4 定稿（2026-12-24）：0.10 m 立方 / 2.5 kg，适配 P4 夹爪（open_width 0.12、闭合净距 0.10）。
+#   密度 = 2.5 / 1e-3 = 2500 kg/m^3
+#   惯性（立方体）= m*a^2/6 = 2.5*0.01/6 = 4.1667e-3 kg*m^2（xacro 内由边长与质量推导）
+# 颜色用 Gazebo 内置纯色材质（URDF -> SDF 通过 <gazebo reference> 注入）：
+#   Gazebo/Red、Gazebo/Yellow、Gazebo/Green，RGB-D 相机可直接成像用于 HSV 识别。
+# 摩擦 mu1/mu2 与夹爪指面一致取 0.8：抓取阶段配合 link_attacher 固定约束，脱离阶段防平台滑移。
+# 尺寸/质量/TBD-043 变更时只改本文件，不改 urdf。
+# ============================================================
+boxes:
+  red:
+    gz_material: Gazebo/Red
+    size: [0.10, 0.10, 0.10]   # [x, y, z] m
+    mass: 2.5                  # kg
+    mu: 0.8
+  yellow:
+    gz_material: Gazebo/Yellow
+    size: [0.10, 0.10, 0.10]
+    mass: 2.5
+    mu: 0.8
+  green:
+    gz_material: Gazebo/Green
+    size: [0.10, 0.10, 0.10]
+    mass: 2.5
+    mu: 0.8
