@@ -61,16 +61,18 @@ robot:
     y: 0.0
     z: 0.08
 
-  # P4：两指平行夹爪（简化模型，示意尺寸参照 Robotiq 2F-85 量级）
+  # P4：两指平行夹爪（简化模型，按 0.10x0.10x0.10 m / 2.5 kg 货箱定稿）
   # 挂载：tool0 -> gripper_base（固定）-> finger_left / finger_right（prismatic）
-  # 开合：joint=0 张开、joint=stroke 闭合；闭合间隙 = open_width - 2*stroke = 0.02 m
+  # 开合：joint=0 张开、joint=stroke 闭合；闭合间隙 = open_width - 2*stroke = 0.08 m
+  # 张开内距 0.12 m 可容 0.10 m 箱（20 mm 装配余量）；接触箱壁在 q=0.01，余 10 mm 夹紧行程
+  # 末端总重 = 夹爪 (0.7 + 2*0.06) + 腕相机 0.1 + 货箱 2.5 = 3.42 kg < UR5e 额定 5 kg（余量 31.6%）
   gripper:
     mount_frame: tool0
-    base: {x: 0.06, y: 0.10, z: 0.04, mass: 0.7}
-    finger: {x: 0.024, y: 0.012, z: 0.10, mass: 0.06}
-    open_width: 0.08
-    stroke: 0.03
-    note: "P4 落地：两指平行夹爪简化模型，指长 0.10 m（含基座伸出总长约 0.145 m）；实机参数确定后改本文件即可"
+    base: {x: 0.06, y: 0.15, z: 0.04, mass: 0.7}
+    finger: {x: 0.04, y: 0.012, z: 0.10, mass: 0.06}
+    open_width: 0.12
+    stroke: 0.02
+    note: "P4 定稿：适配 0.10 m 立方 / 2.5 kg 货箱；base.y=0.15 >= open_width+2*finger_y=0.144；指面 0.04x0.10 m、effort=40 N/指、mu=0.8"
 
   sensors:
     laser:
