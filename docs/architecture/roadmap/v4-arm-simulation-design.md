@@ -1,8 +1,16 @@
 # V4 机械臂仿真 · 详细设计（V0.12）
 
-**Status:** Design（拍板已落，待 ADR-0005 确认后定稿）
+**Status:** Design（V0.14 决策存档；**生效口径已由 2026-12-28 ADR-0005 §3.0.1 收口并转 Accepted**，见下方覆盖声明）
 **所属路线图:** [`../version-roadmap.md`](../version-roadmap.md)
 **任务书:** [`v4-mobile-manipulation.md`](v4-mobile-manipulation.md)（本设计是其技术实现细化；第 2 节列出的偏离需走变更流程）
+
+> **2026-12-28 生效口径覆盖声明（A1 已授权同步，权威依据 [ADR-0005 §3.0 / §3.0.1](../adr/0005-onboard-ur5e-and-vision.md)、[v4-observe-before-grasp-design.md](v4-observe-before-grasp-design.md)、[v4-open-issues-decision-matrix.md](v4-open-issues-decision-matrix.md)）**：本文档 V0.5–V0.14 各段落保留作决策推演存档，但以下条目**已废止，实现者不得引用**：
+> - **§4.9 / §4.11 / §4.12 / §15 / §17 / §20 / §21 中的三路 RGB-D、车头前向相机、车尾角部高位相机 `z_rear` 与双层堆叠 `N_layer=2` / LIFO 取层**：视觉唯一基线为单路腕部 Eye-in-Hand RGB-D，平台单层 6 箱 15 kg（TBD-053 作废，TBD-051 冻结为 1）。
+> - **§9.1.7 / §9.1.8 / §17 中的「放货点贴唯一 AprilTag/色标锚点」「下降前观察位姿读锚点」「ANCHOR_NOT_VISIBLE」及风险表 §18 的「回退 AprilTag」**：改为**纯视觉无人工编码标记**（D2-1），放货点用原生几何基准求 `T_base_link ← dest_slot` 相对 6D（TBD-052 语义变更）；取货 6D 走 HSV 颜色 + PCL 几何拟合，不放 ICP 退化回退到 AprilTag。
+> - **§9.1.7 / §10.2 的 `OBSERVE_PLACE`（带箱下降前观察）与重抓循环**：改为 `OBSERVE_DEST`（抓前空爪）→ 缓存相对 6D → 带箱动态收敛 ≤3 次（`MICRO_ADJUST`，非视觉伺服）→ 贴合转挂 → `RE_OBSERVE_DEST`（放后空爪 ≤2 cm 视为成功，不重抓）。
+> - **§10.3 的「effort 持续超阈值」硬条件**：实测 `[0.0105,0.0105]` 1 mm 预紧时 `grasp_contact=false` 仍成功，修订为「夹爪位置到位 + attach 回调成功」，effort 降为可选加严，抬升箱 z 上升作独立物理佐证。
+> - **§4.6 / §9.1.7 的贴合位/压低补偿位与 50 mm 悬停自由落体验收路径**：贴合仅允许通过两段式转挂（车斗 `cargo_platform_link`、车外货架静态 attach link）或降级小净空+机械定位实现；严禁刚性 fixed joint 触底后继续下压（12-25 两次翻车根因）。
+> - 实现冲突时一律以 **§9.0 + 上述 ADR-0005 §3.0.1 + 两份 V4 补充文档** 为准（所有者 R4：按最新验证与最新需求）。
 **变更记录:** V0.1 2026-12-17 首版（六项拍板）；V0.2 2026-12-18 按四条补充拍板改写；V0.3 2026-12-18 按第二轮追问修订（外伸约束 / 相机布局 / 颜色货箱 / 臂安装位可达性）；V0.4 2026-12-18 按第三轮追问修订（作业侧 = +X 正前方 / 基座回转与扫掠 / 颜色识别成熟方案）；V0.5 2026-12-18 按第四轮追问修订（传感器位置示例 / 激光移到车头 / 三路 RGB-D / 抓取后腕部被遮挡的修复）；V0.6 2026-12-18 按第五轮追问修订（侧视几何冲突 / 撤销平台俯视相机 / 两路相机 + 放置不依赖视觉）；V0.7 2026-12-18 按第六轮追问修订（腕部相机确认为必须 / 新增车尾侧后方固定相机看平台落位 / 放置按精度分档 L1–L3）；V0.8 2026-12-18 按第七轮追问修订（车尾固定相机 z=0.24 低于箱顶的几何漏洞 / 改为车尾角部高位立柱 + 高度下限公式 / 新增堆叠可见性边界与层号 LIFO 约束）；V0.9 2026-12-19 按第八轮拍板修订（精度目标冻结为 L3/末端≤2cm / 放置阶段视觉闭环重启 / 货架锚点方案 / 端到端误差预算 / 各 WORK 点货架条件核对）；V0.10 2026-12-19 按第九轮追问修订（前向 RGB-D 与臂的干涉复核 / 确认前向相机保留车头 eye-to-hand 固定、不装到臂上 / 新增侧视三维净空验算与固定相机 vs 腕部相机的分工判据）；**V0.13 2026-12-23 按 P4 落地补充（腕部夹爪 + Eye-in-Hand RGB-D 建模、控制器与插件接线；参数为仿真示意值，TBD-049 仍待实测冻结）**；**V0.14 2026-12-23 按所有者反馈修订（腕部相机由正上方改侧装、蓝色外壳与夹爪区分、夹爪指长 0.055→0.10 m；11:49 定稿贴夹爪基座 -X 侧面，11:53 俯角定 -70° 斜视夹持中心）**。配套可视化：[`../../assets/prototype/v4-arm-layout-design.html`](../../assets/prototype/v4-arm-layout-design.html)。
 **仿真底座:** ROS 2 Humble + Gazebo Classic（与现有工程一致）
 
@@ -1206,7 +1214,7 @@ V0.6 把"放货"一律简化为"已知位姿、不用视觉"，忽略了放货�
 
 ### 9.3 识别与位姿流水线（全部调现成库）
 
-新增/扩展节点 `amr_vision_pose`（在 `amr_manipulation` 包内），**`front` / `wrist` 两路取货来源共用同一条流水线**，只在取货前的 `PRE_GRASP` / `ALIGN` 阶段被调用，按 §9.1.5 由 `GraspServer` 指定当前 `camera_source`；L2 精放时同一流水线也用于下降前看放货点锚点（§9.1.6）；堆叠 UNSTOW 取到第 k 层前也用它看该层顶面（§4.11.3）。车尾固定相机 `rear` 只做**最上层落位核对**，不走位姿配准流水线：
+视觉节点 `amr_vision_pose` 独立成包 **`amr_vision`**（2026-12-29 口径变更：原「在 `amr_manipulation` 包内」废止，见 `v4-perception-design.md`）；**取货与放货观察共用同一条流水线**，只在取货前的 `PRE_GRASP` / `ALIGN` 阶段被调用，按 §9.1.5 由 `GraspServer` 指定当前 `camera_source`；L2 精放时同一流水线也用于下降前看放货点锚点（§9.1.6）；堆叠 UNSTOW 取到第 k 层前也用它看该层顶面（§4.11.3）。车尾固定相机 `rear` 只做**最上层落位核对**，不走位姿配准流水线：
 
 ```
 [RGB 图像]  → cvtColor(HSV) → inRange(颜色阈值) → 形态学 → findContours/连通域
@@ -1221,7 +1229,7 @@ V0.6 把"放货"一律简化为"已知位姿、不用视觉"，忽略了放货�
 - 货箱模板点云来自 P1 的货箱 SDF 几何，离线生成一次；长方体/正方体模板规则，ICP 收敛性好于异形件。
 - ICP 初值由"取货点的大致位置"给出（由 `front` 粗定位或任务给定）；只需小范围收敛，稳定性可控。**平台槽位 / 放货点不经过视觉流水线**，它们是已知位姿（§9.1.5）。
 - 腕部相机的点云经 `tf2` 变换到 `base_link` 系；车头前向相机用固定外参，标定更简单。
-- 输出位姿统一给 `GraspServer`；`camera_source` 为 `front` / `wrist`，只影响 TF 链与置信度阈值，**不改 action 接口**（§10.1）。`ATTACH` 之后取货视觉链路停用；**V0.9 新增**：L3 档在 `OBSERVE_PLACE` / `VERIFY_PLACE` 再次调用同一流水线读放货点锚点（§9.1.7），仍为 `wrist` 源；这是复用同一节点，不新增视觉包。
+- 输出位姿统一给 `GraspServer`；`camera_source` 为 `front` / `wrist`，只影响 TF 链与置信度阈值，**不改 action 接口**（§10.1）。`ATTACH` 之后取货视觉链路停用；**V0.9 新增**：L3 档在 `OBSERVE_PLACE` / `VERIFY_PLACE` 再次调用同一流水线读放货点锚点（§9.1.7），仍为 `wrist` 源；这是复用同一节点，不新增第二个视觉包（视觉节点已独立为 `amr_vision` 包，2026-12-29）。
 
 ### 9.4 稳健性与降级路径
 
@@ -1238,7 +1246,7 @@ V0.6 把"放货"一律简化为"已知位姿、不用视觉"，忽略了放货�
 
 ### 10.1 抓取服务
 
-新增 `amr_manipulation` 包，提供 action `GraspBox` / `PlaceBox`（ROS 2 action，便于 BT 异步消费）：
+新增 `amr_manipulation` 包（视觉节点已独立至 `amr_vision` 包，2026-12-29），提供 action `GraspBox` / `PlaceBox`（ROS 2 action，便于 BT 异步消费）：
 
 ```
 输入：goods_id / box_id、取货位姿(PoseStamped，来自 §9.3 视觉或已知)、robot_id、slot_id(可选)、
@@ -1421,7 +1429,8 @@ void onHalted() override {
 | 新增 | `urdf/sensor/wrist_camera.urdf.xacro` | 腕部 RGB-D link + optical frame，挂 `tool0` 与夹爪之间，侧装偏置（§9.1.2） |
 | 新增 | `urdf/sensor/rear_camera.urdf.xacro` | 车尾角部高位 RGB-D + 立柱 link + optical frame；安装位水平投影在 slot 外、z 按 §4.11.2 下限公式，俯角 ≈45°（V0.8） |
 | 新增 | `config/amr_arm_controller.yaml` | 臂/夹爪控制器参数模板 |
-| 新增包 | `robot_ws/src/amr_manipulation/` | GraspServer、视觉分类与位姿节点（`amr_vision_pose`）、Gazebo 插件源码、平台 slot 占用表 |
+| 新增包 | `robot_ws/src/amr_manipulation/` | GraspServer、状态机与 attach/detach 封装、Gazebo 插件源码、平台 slot 占用表（**不含视觉节点**，2026-12-29 拆出） |
+| 新增包 | `robot_ws/src/amr_vision/` | 独立视觉包：`amr_vision_pose` 节点、HSV 目标选择、深度反投影、平面/角点/PCA 6D 拟合、视觉参数配置（见 `v4-perception-design.md`） |
 | 新增包 | `robot_ws/src/amr_moveit_config/` | SRDF/kinematics/OMPL/controllers，按 robot_id 生成 |
 | 新增 | `amr_behavior_manager/src/bt_nodes/grasp_action.cpp`、`place_action.cpp` | 替换占位节点（或就地改 `bt_nodes.cpp`） |
 | 新增 | `docs/architecture/adr/0005-onboard-ur5e-and-vision.md` | 变更决策记录（本次已起草 `Proposed`） |

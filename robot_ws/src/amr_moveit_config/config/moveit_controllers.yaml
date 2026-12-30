@@ -1,0 +1,19 @@
+# V4 P3：仅登记 arm 轨迹控制器（D7-1）
+# moveit_manage_controllers: false —— 控制器由 spawn_amr.launch.py 激活，MoveIt 只当客户端。
+# 夹爪不进 MoveIt 执行链，保留 gripper_contact_guard.py 的抢占停住语义。
+moveit_controller_manager: moveit_simple_controller_manager/MoveItSimpleControllerManager
+
+moveit_simple_controller_manager:
+  controller_names:
+    - amr_arm_trajectory_controller
+  amr_arm_trajectory_controller:
+    type: FollowJointTrajectory
+    action_ns: follow_joint_trajectory
+    default: true
+    joints:
+      - <robot_prefix>arm_shoulder_pan_joint
+      - <robot_prefix>arm_shoulder_lift_joint
+      - <robot_prefix>arm_elbow_joint
+      - <robot_prefix>arm_wrist_1_joint
+      - <robot_prefix>arm_wrist_2_joint
+      - <robot_prefix>arm_wrist_3_joint

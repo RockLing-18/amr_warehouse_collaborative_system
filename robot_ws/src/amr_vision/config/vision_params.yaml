@@ -1,0 +1,51 @@
+# V4 P4 / amr_vision 参数（TBD-045 HSV 阈值、TBD-060 深度噪声/点数/置信度阈值均待 V2/V3 实测整定）
+# 用法：ros2 launch amr_vision vision_pose.launch.py robot_id:=robot01
+# 节点名 amr_vision_pose，节点内命名空间 /<robot_id>
+/**:
+  ros__parameters:
+    use_sim_time: true
+
+    # ---- 节点侧参数 ----
+    robot_prefix: "robot01_"          # launch 按 robot_id 覆盖；TF/帧前缀
+    base_frame: ""                    # 空 = robot_prefix + "base_link"
+    image_topic: "wrist_camera/image_raw"
+    depth_topic: "wrist_camera/depth/image_raw"
+    camera_info_topic: "wrist_camera/camera_info"
+    service_name: "vision/estimate_pose"
+    depth_scale: 0.0                  # 0=自动（uint16 按 mm×0.001，浮点按 m）；>0 强制乘该系数
+    max_frame_age_ms: 500.0           # 最新帧时间戳与当前时刻差超过此值 → NO_FRAME
+    sync_tolerance_ms: 100.0          # RGB 与 depth 时间戳最大允许差
+    tf_timeout_sec: 0.2
+
+    # ---- 算法侧参数（与 amr_vision/params.py VisionParams 一一对应） ----
+    box_size: 0.10                    # 货箱边长 m（cargo_boxes.yaml 单一来源，P4 定稿 0.10）
+    # 颜色键 hsv_<goods_id>：[h_lo,s_lo,v_lo,h_hi,s_hi,v_hi, ...]（OpenCV 8bit，H∈[0,180]）
+    # 红色跨 0/180 用两段；新增颜色时在此加键，并同步 params.DEFAULT_HSV_FLAT
+    hsv_red: [0, 100, 60, 10, 255, 255, 170, 100, 60, 180, 255, 255]
+    hsv_yellow: [20, 100, 100, 38, 255, 255]
+    hsv_green: [40, 80, 50, 85, 255, 255]
+
+    morph_kernel_px: 3                # 掩膜开闭运算核（0/1=不做）
+    min_mask_pixels: 300              # 2D 候选最小像素数（Q1 判据阈值，待整定）
+    max_bbox_aspect: 4.0              # 候选外接框最大长宽比
+    ambiguity_area_ratio: 1.5         # 无 hint 时最大/次大候选面积比 ≥ 此值才敢选最大
+    hint_accept_px: 60.0              # hint 投影与候选质心最大允许距离 px
+    hint_snap_ratio: 0.5              # 最近候选距离 ≤ 此比例 × 次近候选才选
+
+    mask_erode_px: 3                  # 反投影前掩膜腐蚀像素数（去边缘 mixed pixel）
+    depth_min: 0.05                   # m（若小于 near clip 以传感器为准）
+    depth_max: 1.5                    # m（目标工作范围 0.35~0.8 m，留余量）
+    min_depth_points: 150             # 有效深度点下限，低于 → DEPTH_INVALID
+    max_depth_invalid_ratio: 0.20     # 掩膜内无效深度占比上限，超过 → DEPTH_INVALID
+    voxel_size: 0.004                 # 体素降采样边长 m
+    hint_crop_radius: 0.0             # >0 时仅保留距 hint 该半径内的点（m）
+
+    ransac_iters: 300
+    ransac_seed: 0                    # 固定随机种子，保证同帧结果可复现
+    plane_inlier_thresh: 0.005        # 平面内点距离阈值 m
+    min_plane_inlier_ratio: 0.45      # 主平面内点占 ROI 点云比例下限（斜视时可见 2~3 个面，主面约 0.45~0.7；TBD-060 整定）
+    max_edge_rel_err: 0.10            # 矩形边长与 box_size 最大相对误差
+    max_face_tilt_deg: 10.0           # 可见面法向相对水平面最大倾角（超 → 当作顶面/斜面拒绝）
+    conf_inlier_points: 800           # 置信度满分所需内点数
+    min_confidence: 0.50              # 低于此置信度 → LOW_CONFIDENCE
+    hint_max_offset: 0.0              # >0 时输出中心与 hint 距离超过该值 → LOW_CONFIDENCE（m）

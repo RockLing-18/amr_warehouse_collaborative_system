@@ -1303,6 +1303,17 @@ V1 只有在核心需求得到实际验证后，才能视为完成。
 
 > **关于 MySQL / Redis**：不再作为「业务规模上来后的必然选择」列入范围。V3 容量测算（10 仓库 × 100 任务/天 ≈ 300 万行/年、库 < 1 GB）表明 SQLite 足够；真正会压垮存储的是「1 Hz 位姿历史落库」（10 仓 × 10 台 ≈ 31.5 亿行/年），正确做法是**不落库**（只保最新快照 + 内存环形缓冲），而不是换数据库。详见 V3 实现规格 §7.11。
 
+### 8.5 车顶机械臂与移动操作（**V4 设计已冻结、待实现**）
+
+> 2026-12-28 项目所有者授权 A1 口径同步（ADR-0005 转 Accepted）。V4 范围与实现口径以 [ADR-0005 §3.0 / §3.0.1](../architecture/adr/0005-onboard-ur5e-and-vision.md)、[v4-observe-before-grasp-design.md](../architecture/roadmap/v4-observe-before-grasp-design.md)、[v4-open-issues-decision-matrix.md](../architecture/roadmap/v4-open-issues-decision-matrix.md) 为准；V3 结案状态不回溯，V4 显式扩范围（允许改 `data/`、`simulation_ws/`、`amr_description`）。
+
+* **本体与控制**：UR5e 6DOF + 两指平行夹爪，直接 MoveIt2（TBD-030 已关闭）；`joint_trajectory_controller` 仅作下游执行器；`shoulder_pan_joint` 跨 ±π 归一化与 planning scene 常驻车体/挡边/激光/支架（TBD-047）。
+* **视觉**：**仅腕部 Eye-in-Hand 单路 RGB-D、纯视觉无 AprilTag/色标等人工编码标记**（D2-1）；车头前向取消、车尾挂起、平台上方撤销（TBD-053 作废）。取货 6D 用 HSV 颜色分割 + PCL 原生几何拟合；放货点按原生几何基准求 `base_link` 相对 6D（TBD-052 语义变更），逐 WORK 点按 §9.1.8 七项验收。
+* **流程与精度**：抓前空爪观察目标平台 → 缓存相对 6D + 占用快照 → 空爪取货 → 带箱动态收敛 ≤3 次（位姿闭环，非视觉伺服）→ 贴合/转挂 → 放后空爪验收（L3 末端 ≤2 cm 即视为成功、不重抓）。空闲位 `IDLE_OVER_PLATFORM` 默认实测 `Q_pre`。
+* **载货平台与载荷**：单层 `N_layer=1`（TBD-051 冻结为 1），0.10 m 箱高、箱顶 z≈0.368 与挡边齐平；载荷硬上限 6 箱 15 kg，推荐 2 列×3 行 6 槽；无堆叠 LIFO 逻辑。
+* **成功判据与互锁**：抓取为「夹爪位置到位 + attach 回调成功」（TBD-031 按实测修订，effort 降为可选加严，抬升后箱 z 上升作独立物理佐证）；**不建 ESTOP / 急停双切**（TBD-024 已关闭），仅做「到位锁止 `cmd_vel` + 车速为 0 才动臂」停稳互锁，任务取消沿用 `cancelNavigation()` + `cmd_vel` 归零；`MODE_ARM_ACTIVE` 且 `GraspAction` 不可被低电量抢占（TBD-037 已冻结）。
+* **BT 与接口边界**：只替换 `GraspStatefulNode` / `PlaceStatefulNode` 实现，`carry_tree.xml` 父树、Guard、Fallback、任务 FSM、MQTT/SQLite/任务状态语义均不变；不引入新相机、不新增急停 topic。
+
 上述规划可随项目实际进展调整。进入开发前，应先明确需求、验收条件和对现有架构的影响。
 
 ---

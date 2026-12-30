@@ -1,0 +1,21 @@
+# V4 P3：Pilz 工业运动规划管线（PTP/LIN，D6-1）
+# 作为 move_group 参数 pilz_industrial_motion_planner.* 加载。
+# 关节与笛卡尔限制见 joint_limits.yaml（robot_description_planning.*）。
+planning_plugins:
+  - pilz_industrial_motion_planner/CommandPlanner
+
+default_planner_config: PTP
+
+request_adapters:
+  - default_planning_request_adapters/ResolveConstraintFrames
+  - default_planning_request_adapters/ValidateWorkspaceBounds
+  - default_planning_request_adapters/CheckStartStateBounds
+  - default_planning_request_adapters/CheckStartStateCollision
+
+response_adapters:
+  - default_planning_response_adapters/ValidateSolution
+  - default_planning_response_adapters/DisplayMotionPath
+
+capabilities: >-
+  pilz_industrial_motion_planner/MoveGroupSequenceAction
+  pilz_industrial_motion_planner/MoveGroupSequenceService

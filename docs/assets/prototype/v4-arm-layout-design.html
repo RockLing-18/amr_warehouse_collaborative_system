@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>V4 机械臂 + AMR 布局设计图（V0.10）</title>
+<style>
+:root{
+  --bg:#f1f5f9; --paper:#ffffff; --ink:#0f172a; --muted:#475569;
+  --grid:#e2e8f0; --line:#334155; --axis:#64748b;
+  --chassis:#94a3b8; --chassis-edge:#475569;
+  --arm:#f59e0b; --arm-dark:#b45309;
+  --platform:#10b981; --platform-edge:#047857;
+  --laser:#8b5cf6; --front:#0ea5e9; --wrist:#ec4899; --rear:#14b8a6;
+  --box-y:#eab308; --box-g:#22c55e; --box-r:#ef4444;
+  --danger:#dc2626; --ok:#059669; --warn:#d97706;
+  --panel:#f8fafc; --border:#cbd5e1;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"Microsoft YaHei","PingFang SC",Segoe UI,Roboto,sans-serif;line-height:1.6}
+header{background:#0f172a;color:#f8fafc;padding:18px 28px;position:sticky;top:0;z-index:10;
+  box-shadow:0 2px 12px rgba(15,23,42,.25)}
+header h1{margin:0;font-size:21px;font-weight:700;letter-spacing:.5px}
+header .sub{margin-top:6px;font-size:13px;color:#cbd5e1}
+header .badge{display:inline-block;background:#1e293b;border:1px solid #475569;border-radius:6px;
+  padding:2px 9px;margin-right:8px;font-size:12px;color:#e2e8f0}
+.tabs{display:flex;gap:8px;background:#fff;border-bottom:1px solid var(--border);padding:10px 28px;
+  position:sticky;top:74px;z-index:9}
+.tab{border:1px solid var(--border);background:var(--panel);color:var(--muted);border-radius:8px;
+  padding:9px 18px;cursor:pointer;font-size:14px;font-weight:600;transition:.15s}
+.tab:hover{background:#e2e8f0}
+.tab.active{background:#0f172a;color:#fff;border-color:#0f172a}
+main{padding:22px 28px 60px;max-width:1600px;margin:0 auto}
+.view{display:none}
+.view.active{display:block}
+.card{background:var(--paper);border:1px solid var(--border);border-radius:12px;padding:18px 20px;
+  margin-bottom:18px;box-shadow:0 1px 4px rgba(15,23,42,.05)}
+.conclusion{border-left:5px solid var(--ok);background:#ecfdf5;color:#065f46;border-radius:6px;
+  padding:10px 14px;font-size:13.5px;margin-bottom:14px}
+.conclusion.warn{border-left-color:var(--danger);background:#fef2f2;color:#991b1b}
+.conclusion.info{border-left-color:var(--front);background:#f0f9ff;color:#075985}
+.svg-wrap{width:100%;overflow:auto}
+svg{display:block;width:100%;height:auto;min-width:880px}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:12px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:13px;height:13px;border-radius:3px;margin-right:6px;vertical-align:-2px}
+.note{font-size:12.5px;color:var(--muted);margin-top:10px}
+.sim-layout{display:flex;gap:18px;align-items:stretch}
+.sim-stage{flex:1;min-width:0}
+.sim-side{width:330px;flex:none;display:flex;flex-direction:column;gap:12px}
+.ctrl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;align-items:center}
+.btn{border:1px solid var(--border);background:#fff;border-radius:7px;padding:7px 13px;cursor:pointer;
+  font-size:13px;color:var(--ink)}
+.btn:hover{background:#e2e8f0}
+.btn.go{background:#0f172a;color:#fff;border-color:#0f172a}
+.step-dots{display:flex;gap:5px;flex-wrap:wrap}
+.dot{width:34px;height:34px;border-radius:50%;border:1px solid var(--border);background:#fff;
+  cursor:pointer;font-size:13px;color:var(--muted)}
+.dot.on{background:var(--arm);border-color:var(--arm-dark);color:#fff;font-weight:700}
+.kv{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px}
+.kv h3{margin:0 0 8px;font-size:15px;color:#0f172a}
+.kv .row{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:5px 0;
+  border-bottom:1px dashed var(--border)}
+.kv .row:last-child{border-bottom:none}
+.kv .row b{color:var(--muted);font-weight:600}
+.kv .row span{text-align:right;font-weight:600}
+.tag-v{color:var(--front)} .tag-k{color:var(--ok)} .tag-n{color:var(--muted)}
+.desc{font-size:13.5px;color:#1e293b;background:#fff;border:1px solid var(--border);
+  border-radius:10px;padding:14px 16px;min-height:150px}
+.desc .p{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px}
+.criteria{margin-top:10px;font-size:12.5px;color:#991b1b;background:#fef2f2;
+  border-radius:6px;padding:8px 10px}
+h2.sec{font-size:17px;margin:0 0 12px;padding-left:10px;border-left:4px solid var(--arm)}
+@media(max-width:1000px){.sim-layout{flex-direction:column}.sim-side{width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>V4 机械臂 + AMR 布局设计图 · V0.12</h1>
+  <div style="margin:10px 0;padding:10px 14px;border-left:4px solid #b91c1c;background:#fef2f2;color:#7f1d1d;font-size:13px;line-height:1.6">
+    <b>视觉方案已冻结（V0.11）：Eye-in-Hand 腕部单路 RGB-D 为唯一基线。</b>车头前向相机取消、车尾相机挂起、平台正上方相机维持撤销。<br>
+    <b>改造方案已批准并落代码（V0.12，2026-12-21）：</b>底盘 <code>1.00×0.85×0.20 m / 30 kg</code>、15 kg 低位后配重 <code>(−0.35,0,0.08)</code>、4 四角脚轮 <code>(±0.42,±0.325)</code>、驱动轮距 <code>0.77 m</code>、臂基座 <code>(0.38,0,0.14)</code>、激光 <code>(0.48,0,0.16)</code>、平台 <code>0.44×0.50 @ (−0.18,0,0.10)</code>。最坏工况质心余量前向 0.20 m / 侧向 0.21 m / 后向 0.38 m，红线 0.15 m。<br>
+    本页图内其余标注仍为 V0.10 历史示意，<b>新数值以设计文档与代码为准</b>。权威口径：<code>docs/architecture/roadmap/v4-arm-simulation-design.md</code> §1.12 / §9.0；定量方案见 <code>v4-amr-retrofit-and-tipover-safety-plan.md</code>。
+  </div>
+  <div class="sub">
+    <span class="badge">俯视图</span><span class="badge">侧视图</span><span class="badge">堆叠遮挡重设计</span><span class="badge">前向相机与臂</span><span class="badge">相机方案与放货精度</span><span class="badge">放置闭环 · 末端≤2cm</span><span class="badge">抓取流程仿真</span>
+    基于 <code>docs/architecture/roadmap/v4-arm-simulation-design.md</code> V0.12 ·
+    <b>轮系/底盘/配重/安装位已冻结；腕部相机偏置、激光扇区、地图通道仍待实测</b> · 坐标系：<code>base_link</code>，+X 车头正前方，+Y 左，+Z 上
+  </div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-v="top">① 俯视图（位置与尺寸）</div>
+  <div class="tab" data-v="side">② 侧视图（高度与净空）</div>
+  <div class="tab" data-v="stack">③ 堆叠遮挡与相机重设计</div>
+  <div class="tab" data-v="frontarm">④ 前向相机与臂（V0.10 · 不装臂上）</div>
+  <div class="tab" data-v="camera">⑤ 相机分工与放货方案</div>
+  <div class="tab" data-v="place">⑥ 放置闭环 · 末端≤2cm（V0.9）</div>
+  <div class="tab" data-v="sim">⑦ 抓取流程仿真（可播放）</div>
+</div>
+
+<main>
+
+<!-- ==================== 俯视图 ==================== -->
+<section class="view active" id="top">
+  <div class="card">
+    <div class="conclusion">
+      <b>俯视图结论：</b>+X 车头正前方是作业侧；UR5e 基座贴前沿 <code>(+0.38, 0, +0.10)</code>；
+      载货平台在 −X 车尾 <code>(−0.18, 0)</code>；激光与前向相机同在最前沿、沿 Y 左右分置；
+      车外取货点距基座 <b>≈0.47 m</b>，落在 UR5e 850 mm 可达半径内。
+      <b>平台正上方无任何相机</b>；车尾相机为角部高位立柱（V0.8 改高，见"堆叠遮挡重设计"页）。
+    </div>
+    <h2 class="sec">车顶俯视布局 · 带尺寸标注（比例 1 m = 500 px）</h2>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1200 790" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ar" markerWidth="9" markerHeight="9" refX="4.5" refY="4.5" orient="auto-start-reverse">
+            <path d="M0,0 L9,4.5 L0,9 z" fill="#0f172a"/>
+          </marker>
+          <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+            <path d="M50,0 L0,0 L0,50" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="1200" height="790" fill="#fbfdff"/>
+        <rect x="50" y="40" width="1100" height="660" fill="url(#grid)"/>
+
+        <!-- 坐标轴 -->
+        <line x1="400" y1="60" x2="400" y2="730" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 5"/>
+        <line x1="60"  y1="400" x2="1140" y2="400" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="6 5"/>
+        <text x="1130" y="390" font-size="15" fill="#64748b" text-anchor="end">+X 车头（作业侧）</text>
+        <text x="410" y="76" font-size="14" fill="#64748b">+Y</text>
+        <circle cx="400" cy="400" r="4" fill="#0f172a"/>
+        <text x="408" y="416" font-size="12" fill="#64748b">base_link 原点</text>
+
+        <!-- UR5e 可达半径 850mm -->
+        <circle cx="590" cy="400" r="425" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="10 8" opacity=".7"/>
+        <text x="590" y="70" font-size="13" fill="#b45309" text-anchor="middle">UR5e 可达半径 REACH = 850 mm（示意，有效半径更小）</text>
+
+        <!-- 底盘 1.00 x 0.70 -->
+        <rect x="150" y="225" width="500" height="350" rx="10" fill="#94a3b8" fill-opacity=".28" stroke="#475569" stroke-width="2.5"/>
+        <text x="175" y="248" font-size="14" fill="#334155" font-weight="700">AMR 底盘 1.00 × 0.70 m（车顶 z=+0.10）</text>
+
+        <!-- 载货平台 0.44 x 0.50 -->
+        <rect x="200" y="275" width="220" height="250" rx="6" fill="#10b981" fill-opacity=".22" stroke="#047857" stroke-width="2.5"/>
+        <text x="210" y="268" font-size="13" fill="#047857" font-weight="700">载货平台 0.44 × 0.50 m</text>
+        <!-- 3 个 slot -->
+        <rect x="222" y="288" width="176" height="70" rx="4" fill="#a7f3d0" stroke="#047857" stroke-width="1.5"/>
+        <rect x="222" y="365" width="176" height="70" rx="4" fill="#a7f3d0" stroke="#047857" stroke-width="1.5"/>
+        <rect x="222" y="442" width="176" height="70" rx="4" fill="#a7f3d0" stroke="#047857" stroke-width="1.5"/>
+        <text x="310" y="332" font-size="13" fill="#065f46" text-anchor="middle">slot_1</text>
+        <text x="310" y="409" font-size="13" fill="#065f46" text-anchor="middle">slot_2</text>
+        <text x="310" y="486" font-size="13" fill="#065f46" text-anchor="middle">slot_3</text>
+        <text x="310" y="550" font-size="12.5" fill="#047857" text-anchor="middle">中心 (−0.18, 0)，挡边 0.05 m</text>
+        <!-- 车尾固定相机（V0.8：车尾角部高位立柱，水平投影在 slot 外；z=0.85 见堆叠页） -->
+        <circle cx="165" cy="255" r="9" fill="#14b8a6" stroke="#0f766e" stroke-width="2"/>
+        <line x1="165" y1="255" x2="165" y2="400" stroke="#0f766e" stroke-width="1.2" stroke-dasharray="3 3" opacity=".6"/>
+        <text x="120" y="240" font-size="11.5" fill="#0f766e" text-anchor="middle" font-weight="700">车尾角部相机</text>
+        <text x="120" y="254" font-size="10.5" fill="#0f766e" text-anchor="middle">(−0.46,+0.30,z0.85)</text>
+        <text x="120" y="268" font-size="10.5" fill="#0f766e" text-anchor="middle">俯角45° 看最上层</text>
+        <path d="M172,258 L205,320 L205,420 Z" fill="#14b8a6" fill-opacity=".18" stroke="#14b8a6" stroke-width="1.2" stroke-dasharray="4 3"/>
+
+        <!-- 臂基座 -->
+        <circle cx="590" cy="400" r="37" fill="#f59e0b" fill-opacity=".45" stroke="#b45309" stroke-width="2.5"/>
+        <circle cx="590" cy="400" r="5" fill="#b45309"/>
+        <text x="590" y="380" font-size="13" fill="#92400e" text-anchor="middle" font-weight="700">UR5e 基座</text>
+        <text x="590" y="447" font-size="12" fill="#92400e" text-anchor="middle">(+0.38, 0)  Ø0.149</text>
+
+        <!-- 激光 -->
+        <rect x="627" y="280" width="18" height="18" rx="3" fill="#8b5cf6"/>
+        <text x="652" y="293" font-size="12.5" fill="#6d28d9" font-weight="700">激光 (+0.47, +0.22)</text>
+        <!-- 前向相机 + 视野 -->
+        <rect x="627" y="491" width="18" height="18" rx="3" fill="#0ea5e9"/>
+        <text x="652" y="505" font-size="12.5" fill="#0369a1" font-weight="700">前向 RGB-D (+0.47, −0.20)</text>
+        <path d="M645,500 L900,455 L900,545 Z" fill="#0ea5e9" fill-opacity=".13" stroke="#0ea5e9" stroke-width="1.2" stroke-dasharray="5 4"/>
+        <text x="820" y="480" font-size="12" fill="#0369a1">视野朝 +X（俯角 8°）</text>
+
+        <!-- 腕部相机（示意位置，随末端） -->
+        <circle cx="765" cy="352" r="7" fill="#ec4899" stroke="#be185d" stroke-width="1.5"/>
+        <text x="778" y="348" font-size="12.5" fill="#be185d" font-weight="700">腕部 RGB-D</text>
+        <text x="778" y="364" font-size="11.5" fill="#be185d">挂 tool0，随末端移动</text>
+
+        <!-- 车外货箱（取货点） -->
+        <rect x="750" y="325" width="150" height="150" rx="4" fill="#eab308" fill-opacity=".55" stroke="#a16207" stroke-width="2.5"/>
+        <text x="825" y="395" font-size="15" fill="#713f12" text-anchor="middle" font-weight="700">A（黄箱）</text>
+        <text x="825" y="415" font-size="11.5" fill="#713f12" text-anchor="middle">0.30 × 0.30 m</text>
+        <text x="825" y="498" font-size="12.5" fill="#a16207" text-anchor="middle">车外取货点（卸货/存储区）</text>
+
+        <!-- 尺寸线：车长 -->
+        <line x1="150" y1="620" x2="650" y2="620" stroke="#0f172a" stroke-width="1.4" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <line x1="150" y1="580" x2="150" y2="630" stroke="#64748b" stroke-width="1"/>
+        <line x1="650" y1="580" x2="650" y2="630" stroke="#64748b" stroke-width="1"/>
+        <text x="400" y="612" font-size="13" fill="#0f172a" text-anchor="middle" font-weight="700">L = 1.00 m</text>
+        <!-- 尺寸线：车宽 -->
+        <line x1="105" y1="225" x2="105" y2="575" stroke="#0f172a" stroke-width="1.4" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <line x1="95" y1="225" x2="115" y2="225" stroke="#64748b" stroke-width="1"/>
+        <line x1="95" y1="575" x2="115" y2="575" stroke="#64748b" stroke-width="1"/>
+        <text x="98" y="405" font-size="13" fill="#0f172a" text-anchor="middle" font-weight="700" transform="rotate(-90 98 405)">W = 0.70 m</text>
+        <!-- 尺寸线：基座→取货点 -->
+        <line x1="590" y1="180" x2="825" y2="180" stroke="#b45309" stroke-width="1.6" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <line x1="590" y1="430" x2="590" y2="185" stroke="#b45309" stroke-width="1" stroke-dasharray="4 3"/>
+        <line x1="825" y1="325" x2="825" y2="185" stroke="#b45309" stroke-width="1" stroke-dasharray="4 3"/>
+        <text x="707" y="172" font-size="13.5" fill="#92400e" text-anchor="middle" font-weight="700">d(基座,货箱) ≈ 0.47 m ✓</text>
+        <!-- 尺寸线：基座→平台 -->
+        <line x1="310" y1="690" x2="590" y2="690" stroke="#047857" stroke-width="1.6" marker-start="url(#ar)" marker-end="url(#ar)"/>
+        <line x1="310" y1="530" x2="310" y2="695" stroke="#047857" stroke-width="1" stroke-dasharray="4 3"/>
+        <line x1="590" y1="437" x2="590" y2="695" stroke="#047857" stroke-width="1" stroke-dasharray="4 3"/>
+        <text x="450" y="682" font-size="13.5" fill="#065f46" text-anchor="middle" font-weight="700">|x_基座 − x_槽位| ≈ 0.56 m（接近上界，P0 扫参）</text>
+
+        <!-- 图例 -->
+        <rect x="700" y="600" width="420" height="86" rx="8" fill="#fff" stroke="#cbd5e1"/>
+        <text x="714" y="620" font-size="12.5" fill="#334155" font-weight="700">图例</text>
+        <rect x="714" y="630" width="12" height="12" fill="#94a3b8"/><text x="732" y="641" font-size="11.5" fill="#475569">底盘</text>
+        <rect x="790" y="630" width="12" height="12" fill="#f59e0b"/><text x="808" y="641" font-size="11.5" fill="#475569">UR5e 基座</text>
+        <rect x="890" y="630" width="12" height="12" fill="#10b981"/><text x="908" y="641" font-size="11.5" fill="#475569">载货平台/slot</text>
+        <rect x="1010" y="630" width="12" height="12" fill="#8b5cf6"/><text x="1028" y="641" font-size="11.5" fill="#475569">激光</text>
+        <rect x="714" y="652" width="12" height="12" fill="#0ea5e9"/><text x="732" y="663" font-size="11.5" fill="#475569">前向相机</text>
+        <rect x="800" y="652" width="12" height="12" fill="#ec4899"/><text x="818" y="663" font-size="11.5" fill="#475569">腕部相机</text>
+        <circle cx="886" cy="658" r="6" fill="#14b8a6" stroke="#0f766e"/><text x="898" y="663" font-size="11.5" fill="#475569">车尾相机</text>
+        <rect x="975" y="652" width="12" height="12" fill="#eab308"/><text x="993" y="663" font-size="11.5" fill="#475569">黄箱=A</text>
+        <circle cx="1000" cy="658" r="6" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="4 3"/><text x="1012" y="663" font-size="11.5" fill="#475569">可达半径</text>
+      </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:#94a3b8"></i>底盘 1.00×0.70×0.20 m</span>
+      <span><i style="background:#f59e0b"></i>UR5e 基座 (+0.38, 0, +0.10)</span>
+      <span><i style="background:#10b981"></i>载货平台 (−0.18, 0)，3 slot</span>
+      <span><i style="background:#8b5cf6"></i>激光 (+0.47, +0.22, +0.16)</span>
+      <span><i style="background:#0ea5e9"></i>前向 RGB-D (+0.47, −0.20, +0.16)</span>
+      <span><i style="background:#ec4899"></i>腕部 RGB-D（tool0 侧装）</span>
+      <span><i style="background:#14b8a6"></i>车尾角部高位 RGB-D（z0.85，越过箱顶看最上层）</span>
+    </div>
+    <div class="note">
+      车头三者错开：激光与前向相机同在 x≈+0.47、沿 Y 分置（+0.22 / −0.20）；基座后移到 x=+0.38 且居中，
+      互不遮挡。激光 360° 全向插件移到车头后需裁掉后向自遮挡扇区（TBD-048）。
+      <b>车尾相机（V0.8）装在 −X 车尾角部高位立柱 (−0.46,+0.30,+0.85)、俯角≈45°：水平投影在 slot 外不占下降通道，
+      光心高于箱顶能越过堆叠看到每个 slot 最上层。看的是"货箱有没有落进槽位、姿态对不对"，属落位核对；
+      slot 位姿仍是车体已知几何，转挂控制不依赖它。</b>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 侧视图 ==================== -->
+<section class="view" id="side">
+  <div class="card">
+    <div class="conclusion warn">
+      <b>侧视图结论（V0.6 关键）：</b>平台面 z=+0.10，货箱高 0.25 → 落位后顶面 z=+0.35；
+      末端+夹爪必须从 <b>z&gt;0.35</b> 的通道下降入槽。V0.5 把平台相机装在 <b>z=0.45</b>，
+      正杵在这条通道里，是<b>几何硬冲突</b>，已撤销。V0.6 要求平台上方保持净空 ≥ 货箱高 + 夹爪包络 + 裕度。
+    </div>
+    <h2 class="sec">沿 −Y 方向看侧视剖面 · 高度与净空（比例 1 m = 470 px）</h2>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1200 720" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="ar2" markerWidth="9" markerHeight="9" refX="4.5" refY="4.5" orient="auto-start-reverse">
+            <path d="M0,0 L9,4.5 L0,9 z" fill="#0f172a"/>
+          </marker>
+          <pattern id="grid2" width="47" height="47" patternUnits="userSpaceOnUse">
+            <path d="M47,0 L0,0 L0,47" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="1200" height="720" fill="#fbfdff"/>
+        <rect x="40" y="40" width="1120" height="600" fill="url(#grid2)"/>
+
+        <!-- 地面 -->
+        <line x1="40" y1="530" x2="1160" y2="530" stroke="#475569" stroke-width="3"/>
+        <text x="1150" y="522" font-size="13" fill="#475569" text-anchor="end">地面 z = 0</text>
+
+        <!-- 高度标尺 -->
+        <line x1="98" y1="530" x2="98" y2="145" stroke="#64748b" stroke-width="1.4" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+        <text x="88" y="320" font-size="13" fill="#475569" text-anchor="middle" transform="rotate(-90 88 320)">Z 高度 (m)</text>
+        <line x1="92" y1="483" x2="104" y2="483" stroke="#64748b"/>
+        <text x="112" y="488" font-size="12" fill="#64748b">0.10 车顶面</text>
+        <line x1="92" y1="366" x2="104" y2="366" stroke="#b45309"/>
+        <text x="112" y="371" font-size="12" fill="#b45309">0.35 货箱顶</text>
+        <line x1="92" y1="319" x2="104" y2="319" stroke="#dc2626"/>
+        <text x="112" y="324" font-size="12" fill="#dc2626" font-weight="700">0.45 V0.5 相机（冲突）</text>
+
+        <!-- 底盘剖面 z=-0.10..+0.10 -->
+        <rect x="150" y="483" width="470" height="94" rx="6" fill="#94a3b8" fill-opacity=".35" stroke="#475569" stroke-width="2.5"/>
+        <text x="385" y="540" font-size="13" fill="#334155" text-anchor="middle" font-weight="700">AMR 底盘（高 0.20）</text>
+
+        <!-- 载货平台 -->
+        <rect x="205" y="466" width="205" height="17" fill="#10b981" fill-opacity=".5" stroke="#047857" stroke-width="2"/>
+        <text x="307" y="460" font-size="12.5" fill="#047857" text-anchor="middle" font-weight="700">载货平台面 z=+0.10（−X 车尾侧）</text>
+
+        <!-- 平台上货箱 -->
+        <rect x="257" y="366" width="100" height="100" fill="#eab308" fill-opacity=".5" stroke="#a16207" stroke-width="2"/>
+        <text x="307" y="420" font-size="13" fill="#713f12" text-anchor="middle" font-weight="700">货箱</text>
+        <text x="307" y="438" font-size="11.5" fill="#713f12" text-anchor="middle">高 0.25</text>
+
+        <!-- 净空区 -->
+        <rect x="205" y="290" width="205" height="76" fill="#059669" fill-opacity=".12" stroke="#059669" stroke-width="1.5" stroke-dasharray="6 4"/>
+        <text x="307" y="310" font-size="12.5" fill="#065f46" text-anchor="middle" font-weight="700">V0.6：净空区</text>
+        <text x="307" y="328" font-size="11" fill="#065f46" text-anchor="middle">z &gt; 0.35 不放任何固定物</text>
+        <text x="307" y="345" font-size="10.5" fill="#065f46" text-anchor="middle">夹爪+腕部由此下降入槽</text>
+
+        <!-- V0.8 车尾角部高位相机：z≈0.85 高于箱顶，斜俯视线越过箱顶看最上层 -->
+        <circle cx="150" cy="130" r="9" fill="#14b8a6" stroke="#0f766e" stroke-width="2"/>
+        <line x1="158" y1="134" x2="290" y2="352" stroke="#14b8a6" stroke-width="2" marker-end="url(#ar2)"/>
+        <text x="120" y="98" font-size="11.5" fill="#0f766e" font-weight="700">✓ V0.8 车尾角部高位相机 z≈0.85</text>
+        <text x="120" y="113" font-size="10.5" fill="#0f766e">高于箱顶(0.35/0.60)，俯角≈45°</text>
+        <text x="120" y="128" font-size="10.5" fill="#0f766e">视线越过箱顶 → 看得见最上层</text>
+        <!-- V0.7 低机位（错误）：z=0.24 低于箱顶，视线被挡 -->
+        <circle cx="150" cy="417" r="8" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <line x1="142" y1="409" x2="158" y2="425" stroke="#dc2626" stroke-width="2"/>
+        <line x1="158" y1="409" x2="142" y2="425" stroke="#dc2626" stroke-width="2"/>
+        <text x="120" y="440" font-size="10.5" fill="#dc2626">✗ V0.7 z=0.24 &lt; 箱顶 0.35</text>
+        <text x="120" y="453" font-size="10.5" fill="#991b1b">看不到顶面（V0.8 修复）</text>
+
+        <!-- V0.5 冲突相机（红叉） -->
+        <circle cx="307" cy="319" r="12" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <line x1="299" y1="311" x2="315" y2="327" stroke="#dc2626" stroke-width="2.5"/>
+        <line x1="315" y1="311" x2="299" y2="327" stroke="#dc2626" stroke-width="2.5"/>
+        <text x="430" y="300" font-size="12.5" fill="#dc2626" font-weight="700">✗ V0.5 平台相机 z=0.45</text>
+        <text x="430" y="318" font-size="11.5" fill="#991b1b">正落在货箱顶(0.35)+夹爪的下降通道内 → 必碰，已撤销</text>
+
+        <!-- 臂基座 + 简化臂（STOW 姿态） -->
+        <circle cx="590" cy="483" r="12" fill="#f59e0b" stroke="#b45309" stroke-width="2"/>
+        <text x="590" y="510" font-size="12.5" fill="#92400e" text-anchor="middle" font-weight="700">UR5e 基座 z=+0.10</text>
+        <path d="M590,483 L560,330 L400,300 L307,360" fill="none" stroke="#f59e0b" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
+        <circle cx="560" cy="330" r="7" fill="#fff" stroke="#b45309" stroke-width="2"/>
+        <circle cx="400" cy="300" r="7" fill="#fff" stroke="#b45309" stroke-width="2"/>
+        <text x="470" y="288" font-size="12" fill="#b45309">回转 ~180° 后，臂从上方把货箱送入槽位</text>
+        <!-- 末端下降箭头 -->
+        <line x1="307" y1="345" x2="307" y2="392" stroke="#dc2626" stroke-width="2.5" marker-end="url(#ar2)"/>
+        <text x="322" y="372" font-size="11.5" fill="#dc2626">末端下降</text>
+
+        <!-- 激光 + 前向相机（侧视） -->
+        <rect x="630" y="457" width="15" height="15" rx="3" fill="#8b5cf6"/>
+        <text x="652" y="469" font-size="12" fill="#6d28d9">激光 (+X 前沿偏 +Y) z=0.16</text>
+        <rect x="630" y="475" width="15" height="15" rx="3" fill="#0ea5e9"/>
+        <text x="652" y="490" font-size="12" fill="#0369a1">前向相机 (+X 前沿偏 −Y) z=0.16</text>
+
+        <!-- 车外取货台（示意） -->
+        <rect x="820" y="483" width="230" height="14" fill="#cbd5e1" stroke="#64748b" stroke-width="2"/>
+        <rect x="890" y="383" width="100" height="100" fill="#eab308" fill-opacity=".5" stroke="#a16207" stroke-width="2"/>
+        <text x="940" y="440" font-size="13" fill="#713f12" text-anchor="middle" font-weight="700">A（黄箱）</text>
+        <text x="935" y="475" font-size="12" fill="#475569" text-anchor="middle">取货台面 z≈0.10</text>
+
+        <!-- 高度尺寸：货箱高 -->
+        <line x1="975" y1="383" x2="975" y2="483" stroke="#0f172a" stroke-width="1.4" marker-start="url(#ar2)" marker-end="url(#ar2)"/>
+        <text x="990" y="438" font-size="12.5" fill="#0f172a" font-weight="700">0.25 m</text>
+
+        <!-- 说明 -->
+        <text x="60" y="668" font-size="13" fill="#334155">三步推导：① 平台面 0.10 + 货箱高 0.25 → 顶面 0.35；② 末端/夹爪/腕部必经 z&gt;0.35；③ 相机 z=0.45 在通道内 → 几何冲突，撤销。</text>
+        <text x="60" y="692" font-size="12.5" fill="#059669">V0.6：放置用已知 slot / 放货点位姿 + attach/detach 回调，全程不调用视觉 → 平台无需相机，货箱遮挡腕部也不影响放置。</text>
+      </svg>
+    </div>
+    <div class="note">
+      侧视图解答了你的两个疑问：<b>①</b> 平台<b>正上方</b>装相机会挡住夹爪下降通道，所以撤销它、要求净空；
+      <b>②</b> 去卸货区/存储区抓货时用<b>车头前向相机（粗定位）</b> + <b>腕部相机（近距精定位）</b>；
+      放货的观察方案见"相机分工与放货方案"。<b>V0.8 新增"堆叠遮挡与相机重设计"页</b>：定量说明 V0.7 车尾相机 z=0.24 低于箱顶的错误，以及新机位高度下限公式。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 堆叠遮挡与相机重设计 V0.8 ==================== -->
+<section class="view" id="stack">
+  <div class="card">
+    <div class="conclusion warn">
+      <b>你的质疑成立：V0.7 车尾相机 z=0.24 太低，是算术错误。</b>
+      单层箱顶 z=0.35、双层堆顶 z=0.60，相机比它们低 0.11 m / 0.36 m —— <b>连箱顶都看不到，箱子一叠加更完全被挡</b>。
+      V0.6 的"平台上方净空"只保证末端能下降，V0.7 误把它当成"相机也能看见"。V0.8 用两条独立判据分别验算并重新定高。
+    </div>
+    <h2 class="sec">① 三种机位视线对比（沿 −Y 看侧剖，示意比例）</h2>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1200 620" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="astk" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 z" fill="#0f172a"/>
+          </marker>
+          <pattern id="gridstk" width="40" height="40" patternUnits="userSpaceOnUse">
+            <path d="M40,0 L0,0 L0,40" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect width="1200" height="620" fill="#fbfdff"/>
+        <rect x="20" y="20" width="1160" height="580" fill="url(#gridstk)"/>
+        <line x1="30" y1="500" x2="1170" y2="500" stroke="#475569" stroke-width="2"/>
+        <text x="1160" y="492" font-size="12" fill="#475569" text-anchor="end">地面 z=0</text>
+
+        <!-- 三个面板分隔 -->
+        <line x1="400" y1="30" x2="400" y2="600" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6 5"/>
+        <line x1="800" y1="30" x2="800" y2="600" stroke="#cbd5e1" stroke-width="1.5" stroke-dasharray="6 5"/>
+        <text x="200" y="55" font-size="14" fill="#991b1b" text-anchor="middle" font-weight="700">A · V0.7 低机位 z=0.24 ✗</text>
+        <text x="600" y="55" font-size="14" fill="#b45309" text-anchor="middle" font-weight="700">B · 中间高度 z=0.60 ✗（平视）</text>
+        <text x="1000" y="55" font-size="14" fill="#047857" text-anchor="middle" font-weight="700">C · V0.8 高位 z=0.85 ✓</text>
+
+        <!-- 面板 A：z=0.24 -->
+        <rect x="80" y="380" width="240" height="18" fill="#10b981" fill-opacity=".5" stroke="#047857" stroke-width="2"/>
+        <rect x="150" y="280" width="100" height="100" fill="#eab308" fill-opacity=".5" stroke="#a16207" stroke-width="2"/>
+        <rect x="150" y="180" width="100" height="100" fill="#eab308" fill-opacity=".3" stroke="#a16207" stroke-width="2"/>
+        <text x="200" y="340" font-size="11.5" fill="#713f12" text-anchor="middle">layer1 顶0.35</text>
+        <text x="200" y="240" font-size="11.5" fill="#713f12" text-anchor="middle">layer2 顶0.60</text>
+        <circle cx="95" cy="380" r="7" fill="#fff" stroke="#dc2626" stroke-width="2"/>
+        <line x1="100" y1="380" x2="150" y2="335" stroke="#dc2626" stroke-width="2" marker-end="url(#astk)"/>
+        <text x="200" y="450" font-size="11.5" fill="#991b1b" text-anchor="middle">相机低于箱顶 → 看不到顶面</text>
+        <text x="200" y="470" font-size="11.5" fill="#991b1b" text-anchor="middle">只能看到侧面，堆叠后完全被挡</text>
+
+        <!-- 面板 B：z=0.60 -->
+        <rect x="480" y="380" width="240" height="18" fill="#10b981" fill-opacity=".5" stroke="#047857" stroke-width="2"/>
+        <rect x="550" y="280" width="100" height="100" fill="#eab308" fill-opacity=".5" stroke="#a16207" stroke-width="2"/>
+        <rect x="550" y="180" width="100" height="100" fill="#eab308" fill-opacity=".3" stroke="#a16207" stroke-width="2"/>
+        <circle cx="495" cy="280" r="7" fill="#fff" stroke="#d97706" stroke-width="2"/>
+        <line x1="500" y1="280" x2="600" y2="280" stroke="#d97706" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#astk)"/>
+        <text x="600" y="450" font-size="11.5" fill="#b45309" text-anchor="middle">相机=双层堆顶 → 平视，姿态读不准</text>
+        <text x="600" y="470" font-size="11.5" fill="#b45309" text-anchor="middle">不满足 Δ_look 俯视裕度</text>
+
+        <!-- 面板 C：z=0.85 -->
+        <rect x="880" y="380" width="240" height="18" fill="#10b981" fill-opacity=".5" stroke="#047857" stroke-width="2"/>
+        <rect x="950" y="280" width="100" height="100" fill="#eab308" fill-opacity=".5" stroke="#a16207" stroke-width="2"/>
+        <rect x="950" y="180" width="100" height="100" fill="#eab308" fill-opacity=".3" stroke="#a16207" stroke-width="2"/>
+        <!-- 标注顶面 -->
+        <rect x="948" y="176" width="104" height="6" fill="#22c55e"/>
+        <text x="1000" y="168" font-size="11.5" fill="#047857" text-anchor="middle" font-weight="700">最上层箱顶（可见）</text>
+        <circle cx="895" cy="160" r="7" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+        <line x1="900" y1="163" x2="958" y2="180" stroke="#0f766e" stroke-width="2" marker-end="url(#astk)"/>
+        <line x1="900" y1="163" x2="1042" y2="180" stroke="#0f766e" stroke-width="2" marker-end="url(#astk)" stroke-opacity=".6"/>
+        <text x="1000" y="450" font-size="11.5" fill="#047857" text-anchor="middle">相机高于箱顶+裕度 → 俯角≈45°</text>
+        <text x="1000" y="470" font-size="11.5" fill="#047857" text-anchor="middle">越过堆顶看清最上层落位/姿态</text>
+
+        <!-- 高度标尺 -->
+        <text x="1150" y="385" font-size="11" fill="#64748b">平台0.10</text>
+        <text x="1150" y="285" font-size="11" fill="#64748b">单层顶0.35</text>
+        <text x="1150" y="185" font-size="11" fill="#64748b">双层顶0.60</text>
+        <text x="40" y="600" font-size="12" fill="#334155">结论：净空判据（末端能否下降）与视线判据（相机能否越过箱顶）是两回事，必须分别验算 —— 这正是 V0.7 出错的根因。</text>
+      </svg>
+    </div>
+
+    <h2 class="sec" style="margin-top:22px">② 高度下限公式与定高（§4.11.2）</h2>
+    <div style="background:#f8fafc;border:1px solid var(--border);border-radius:10px;padding:14px 18px;font-size:14px;line-height:1.9">
+      <code style="font-size:15px;font-weight:700;color:#0f766e">z_rear ≥ z_platform + N_layer · h_box + Δ_look</code>
+      <div>= 0.10 + 2 × 0.25 + 0.15 = <b>0.75 m</b> → 实取 <b>z_rear = 0.85 m</b>（再留 0.10 m 冗余）</div>
+      <div style="font-size:12.5px;color:var(--muted)">
+        z_platform=平台面高；N_layer=单槽最大堆叠层数（<b>TBD-051，推荐 2</b>）；h_box=箱高 0.25；Δ_look=俯视裕度 ≥0.15（避免平视）。
+        新机位 <code>(−0.46, +0.30, +0.85)</code>，俯角≈45°，水平投影在 slot 外——同时满足净空与视线两条判据。
+      </div>
+    </div>
+
+    <h2 class="sec" style="margin-top:22px">③ 堆叠后谁能看见什么（物理边界，不靠调参解决）</h2>
+    <div style="overflow:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead>
+          <tr style="background:#0f172a;color:#fff">
+            <th style="padding:9px 10px;text-align:left">信息</th>
+            <th style="padding:9px 10px;text-align:left">来源</th>
+            <th style="padding:9px 10px;text-align:left">理由</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="border-bottom:1px solid #e2e8f0">
+            <td style="padding:9px 10px">slot 是否被占用、<b>最上层</b>箱落位/姿态</td>
+            <td style="padding:9px 10px"><b>车尾固定相机</b> + attach 回调</td>
+            <td style="padding:9px 10px">相机只看最上层；落位精度仍由已知 slot 位姿保证，不进闭环</td>
+          </tr>
+          <tr style="border-bottom:1px solid #e2e8f0;background:#f8fafc">
+            <td style="padding:9px 10px">下层箱的存在、layer 号、box_id、颜色</td>
+            <td style="padding:9px 10px"><b>占用表 + layer 号 + attach 回调</b></td>
+            <td style="padding:9px 10px">被上层压住，任何固定相机都看不到，靠逻辑状态维护</td>
+          </tr>
+          <tr>
+            <td style="padding:9px 10px">需要视觉确认第 k 层箱顶</td>
+            <td style="padding:9px 10px"><b>腕部相机</b>（UNSTOW 下降前观察）</td>
+            <td style="padding:9px 10px">逐层取货时上层已移走，此时才看得见；唯一可行时机</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="conclusion info" style="margin-top:16px">
+      <b>堆叠 / 取用规则：</b>STOW 自底向上入槽、UNSTOW 自顶向下（LIFO）取用，占用表记录 <code>slot_id → [{layer, box_id, color}]</code> 且层号连续；
+      不一致触发 <code>SLOT_OCCUPIED</code> / <code>STOW_FAILED</code> 走既有 Fallback。同槽各层高度一致，避免"高堆挡低堆"（否则相机需升到 1.0–1.3 m）。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 前向相机与臂 V0.10 ==================== -->
+<section class="view" id="frontarm">
+  <div class="card">
+    <h2 class="sec">前向 RGB-D 会不会挡臂？要不要装到臂上？（V0.10）</h2>
+    <div class="conclusion">
+      <b>结论：不挡臂，也不装到臂上。</b>三维验算表明前向相机在臂侧方、货箱经过它时已抬升，无干涉；
+      而"装到臂上"会破坏取货前"先看后动"的逻辑——这是设计层面的硬问题，不是几何微调能解决的。
+    </div>
+    <div class="svg-wrap">
+    <svg viewBox="0 0 1300 620" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <marker id="fa" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 Z" fill="#334155"/></marker>
+      </defs>
+      <rect x="0" y="0" width="1300" height="620" fill="#fbfdff"/>
+      <text x="20" y="32" font-size="15" font-weight="700" fill="#0f172a">A · 俯视：相机在臂侧方 0.219 m（示意坐标）</text>
+      <!-- chassis top view -->
+      <rect x="60" y="230" width="360" height="180" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+      <text x="240" y="332" font-size="13" fill="#475569" text-anchor="middle">AMR 车顶 +X →</text>
+      <!-- arm base -->
+      <circle cx="340" cy="320" r="16" fill="#f59e0b" stroke="#b45309" stroke-width="2"/>
+      <text x="340" y="365" font-size="12" fill="#b45309" text-anchor="middle">臂基座 (0.38, 0)</text>
+      <!-- front camera -->
+      <rect x="378" y="360" width="14" height="14" fill="#0ea5e9" stroke="#075985" stroke-width="1.5"/>
+      <text x="392" y="392" font-size="12" fill="#075985">前向相机 (0.47,−0.20)</text>
+      <!-- laser -->
+      <rect x="378" y="248" width="14" height="14" fill="#8b5cf6"/>
+      <text x="392" y="252" font-size="11" fill="#6d28d9">激光 (+Y)</text>
+      <!-- box path -->
+      <path d="M340,320 L560,320" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4" fill="none" marker-end="url(#fa)"/>
+      <text x="450" y="310" font-size="11.5" fill="#475569">货箱走中线 Y=0 → 不经过相机 (Y=−0.20)</text>
+      <!-- gap annotation -->
+      <line x1="370" y1="320" x2="370" y2="370" stroke="#dc2626" stroke-width="1.5"/>
+      <text x="24" y="470" font-size="12.5" fill="#991b1b">相机到基座水平距 = hypot(0.47−0.38, −0.20) = 0.219 m</text>
+      <text x="24" y="492" font-size="12.5" fill="#991b1b">俯视最坏假设（货箱贴地沿中线）侧向间隙 ≈ 5 mm — 但该假设不成立</text>
+      <text x="24" y="514" font-size="12.5" fill="#059669">真实：取货点 x≈0.85、平台槽位 x≈−0.18 都在相机 x≈0.47 之外</text>
+
+      <line x1="650" y1="20" x2="650" y2="600" stroke="#cbd5e1" stroke-width="1"/>
+      <text x="672" y="32" font-size="15" font-weight="700" fill="#0f172a">B · 侧视：货箱经过相机时已抬升，垂直净空 ≥0.21 m</text>
+      <!-- ground -->
+      <line x1="672" y1="470" x2="1260" y2="470" stroke="#475569" stroke-width="2"/>
+      <text x="1200" y="492" font-size="12" fill="#475569">地面 z=0</text>
+      <!-- chassis -->
+      <rect x="900" y="410" width="330" height="60" fill="#e2e8f0" stroke="#475569" stroke-width="2"/>
+      <text x="1065" y="448" font-size="12" fill="#475569" text-anchor="middle">车体（顶面 z=0.10）</text>
+      <!-- arm base + shoulder -->
+      <rect x="1080" y="370" width="20" height="40" fill="#f59e0b"/>
+      <circle cx="1090" cy="350" r="10" fill="#f59e0b" stroke="#b45309" stroke-width="2"/>
+      <text x="1110" y="345" font-size="11.5" fill="#b45309">肩关节 z≈0.28</text>
+      <!-- front camera -->
+      <rect x="980" y="405" width="16" height="12" fill="#0ea5e9" stroke="#075985" stroke-width="1.5"/>
+      <text x="950" y="398" font-size="11.5" fill="#075985">前向相机顶 z≈0.19</text>
+      <!-- lifted box at camera x -->
+      <rect x="975" y="200" width="70" height="60" fill="#fde68a" stroke="#b45309" stroke-width="2"/>
+      <text x="1010" y="235" font-size="12" fill="#92400e" text-anchor="middle">货箱（转运）</text>
+      <text x="1010" y="190" font-size="11.5" fill="#92400e" text-anchor="middle">箱底 z≥0.40</text>
+      <!-- vertical clearance -->
+      <line x1="960" y1="200" x2="960" y2="405" stroke="#059669" stroke-width="2" marker-end="url(#fa)" marker-start="url(#fa)"/>
+      <text x="700" y="300" font-size="12.5" fill="#059669">垂直净空 = 0.40 − 0.19 ≥ 0.21 m ✓</text>
+      <text x="700" y="322" font-size="12.5" fill="#059669">相机在肩关节下方 0.12 m，不在大臂扫掠主平面</text>
+      <text x="672" y="560" font-size="12.5" fill="#334155">低位货箱只出现在取货点 / 平台槽位两端，两者都在相机 x 之外 → 不干涉</text>
+    </svg>
+    </div>
+    <div class="legend">
+      <span><i style="background:#f59e0b"></i>机械臂基座 / 肩关节</span>
+      <span><i style="background:#0ea5e9"></i>车头前向 RGB-D（固定 eye-to-hand）</span>
+      <span><i style="background:#fde68a"></i>货箱（转运抬升态）</span>
+      <span><i style="background:#059669"></i>垂直净空</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 class="sec">为什么不放臂上：三种归属对比</h2>
+    <table style="width:100%;border-collapse:collapse;font-size:13.5px">
+      <thead>
+        <tr style="background:#f1f5f9;text-align:left">
+          <th style="padding:9px 10px">方案</th>
+          <th style="padding:9px 10px">先看后动？</th>
+          <th style="padding:9px 10px">与腕部重复？</th>
+          <th style="padding:9px 10px">代价</th>
+          <th style="padding:9px 10px">结论</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr style="background:#ecfdf5">
+          <td style="padding:9px 10px"><b>车头固定（eye-to-hand）</b></td>
+          <td style="padding:9px 10px">✓ 臂未动就有全局视野</td>
+          <td style="padding:9px 10px">否，互补</td>
+          <td style="padding:9px 10px">一次固定标定；需验 stow 可视性</td>
+          <td style="padding:9px 10px;color:#059669"><b>采用（V0.10 冻结）</b></td>
+        </tr>
+        <tr>
+          <td style="padding:9px 10px">装在腕部（eye-in-hand）</td>
+          <td style="padding:9px 10px">✗ 要先动臂才能看</td>
+          <td style="padding:9px 10px">是，与现有腕部相机重复</td>
+          <td style="padding:9px 10px">随臂外参 + 末端负载 Δ_gripper</td>
+          <td style="padding:9px 10px;color:#dc2626">否决</td>
+        </tr>
+        <tr>
+          <td style="padding:9px 10px">装在大臂 / 肩部</td>
+          <td style="padding:9px 10px">✗ 视野随肩关节转动</td>
+          <td style="padding:9px 10px">部分重复</td>
+          <td style="padding:9px 10px">外参随姿态变、碰撞包络重算</td>
+          <td style="padding:9px 10px;color:#dc2626">否决</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="conclusion info" style="margin-top:14px">
+      <b>循环依赖是核心：</b>取货前粗定位要回答"货箱在哪、臂往哪伸"。固定相机在 stow 位就能看见目标 → 算位姿 → 规划臂过去。
+      装到臂上则"要先动臂才能看，要先看才知道臂往哪动"，形成鸡生蛋问题。
+    </div>
+    <div class="note">
+      真正要在 P4 验的是 <b>可视性</b>（stow/home 位前向相机视野是否被臂自身挡住），不是干涉。
+      若被挡，处理顺序：① <code>front_camera.y: −0.20 → −0.24</code>（目标偏航角 32.3°，仍在 86° FOV 半角约 43° 内）；
+      ② 调整 stow 位姿让臂让开视锥；③ 才考虑硬件改位并重走 ADR-0005。详见设计文档 §4.12 / TBD-053。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 相机分工与放货方案 ==================== -->
+<section class="view" id="camera">
+  <div class="card">
+    <div class="conclusion info">
+      <b>腕部相机必须保留。</b>它既是取货前近距 6D 精定位的唯一来源，也是 <b>V0.9 放置闭环读放货点锚点的唯一相机</b>。
+      抓取后货箱会挡住它正下方，但这只发生在"下降开始后"——V0.9 把观察动作提前到<b>下降前的观察位姿</b>，遮挡尚未发生。
+    </div>
+    <div class="conclusion" style="border-left-color:#dc2626">
+      <b>V0.9 关键更正：</b>放置阶段当前是<b>盲区</b>——front 伸出后被箱挡、wrist 被自己抓的箱挡、rear 只看车内平台。
+      V0.6 起"放置不用视觉"只支撑 L1（±5–10 cm），<b>物理上做不到 ≤2 cm</b>。已定 L3/≤2 cm 必须启用放置视觉闭环（见"放置闭环"页）。
+    </div>
+    <h2 class="sec">三路相机 + 两路激光的分工（V0.9 · 腕部用途扩展到放置前；V0.10 确认 front/rear 固定、wrist 随动）</h2>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1200 640" xmlns="http://www.w3.org/2000/svg">
+        <rect width="1200" height="640" fill="#fbfdff"/>
+        <!-- AMR 中轴示意 -->
+        <rect x="360" y="120" width="480" height="400" rx="12" fill="#94a3b8" fill-opacity=".18" stroke="#475569" stroke-width="2"/>
+        <text x="600" y="145" font-size="13" fill="#334155" text-anchor="middle" font-weight="700">AMR 车体（+X 车头在右）</text>
+        <!-- 平台 -->
+        <rect x="390" y="330" width="180" height="150" rx="6" fill="#10b981" fill-opacity=".25" stroke="#047857" stroke-width="2"/>
+        <text x="480" y="410" font-size="13" fill="#047857" text-anchor="middle">载货平台 slot</text>
+        <!-- 基座 -->
+        <circle cx="770" cy="330" r="20" fill="#f59e0b" fill-opacity=".5" stroke="#b45309" stroke-width="2"/>
+        <text x="770" y="365" font-size="12" fill="#92400e" text-anchor="middle">UR5e</text>
+        <!-- 取货点 -->
+        <rect x="930" y="300" width="130" height="100" rx="5" fill="#eab308" fill-opacity=".45" stroke="#a16207" stroke-width="2"/>
+        <text x="995" y="358" font-size="13" fill="#713f12" text-anchor="middle" font-weight="700">取货点</text>
+        <!-- 放货点 -->
+        <rect x="930" y="150" width="130" height="90" rx="5" fill="#22c55e" fill-opacity=".35" stroke="#15803d" stroke-width="2"/>
+        <text x="995" y="203" font-size="13" fill="#166534" text-anchor="middle" font-weight="700">放货点</text>
+
+        <!-- front 相机 + 视野 -->
+        <circle cx="832" cy="420" r="8" fill="#0ea5e9"/>
+        <path d="M836,416 L1060,390 L1060,470 Z" fill="#0ea5e9" fill-opacity=".14" stroke="#0ea5e9" stroke-dasharray="5 4"/>
+        <text x="930" y="500" font-size="12" fill="#0369a1" text-anchor="middle">① 车头前向 RGB-D：取/放货点粗定位 + 颜色分类</text>
+        <!-- wrist 相机 -->
+        <circle cx="700" cy="270" r="8" fill="#ec4899"/>
+        <path d="M700,270 L950,310 L950,350 Z" fill="#ec4899" fill-opacity=".14" stroke="#ec4899" stroke-dasharray="5 4"/>
+        <text x="700" y="235" font-size="12" fill="#be185d" text-anchor="middle">② 腕部 RGB-D：取货前精定位 + 放置前读锚点（V0.9 必须）</text>
+        <!-- 车尾相机（V0.8 高位）+ 视野 -->
+        <circle cx="378" cy="150" r="8" fill="#14b8a6"/>
+        <line x1="378" y1="150" x2="378" y2="255" stroke="#0f766e" stroke-width="2" stroke-dasharray="3 3"/>
+        <path d="M382,155 L440,340 L560,340 Z" fill="#14b8a6" fill-opacity=".14" stroke="#14b8a6" stroke-dasharray="5 4"/>
+        <text x="300" y="125" font-size="12" fill="#0f766e" text-anchor="middle">③ 车尾角部高位 RGB-D：看最上层落位</text>
+        <text x="300" y="145" font-size="11" fill="#0f766e" text-anchor="middle">（z≈0.85 俯角45°，越过箱顶、不挡通道）</text>
+        <!-- 激光 -->
+        <circle cx="812" cy="140" r="7" fill="#8b5cf6"/>
+        <text x="812" y="125" font-size="11.5" fill="#6d28d9" text-anchor="middle">导航激光（+X 前沿）</text>
+        <text x="600" y="600" font-size="13" fill="#334155" text-anchor="middle">取货点靠 ①+②；平台落位靠 ③；放货点 L3 档靠 ② 在下降前读货架锚点（V0.9，见"放置闭环"页）。</text>
+      </svg>
+    </div>
+
+    <h2 class="sec" style="margin-top:22px">放货精度分档：要不要视觉、靠哪个相机</h2>
+    <div style="overflow:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead>
+          <tr style="background:#0f172a;color:#fff">
+            <th style="padding:9px 10px;text-align:left">放货精度档</th>
+            <th style="padding:9px 10px;text-align:left">典型场景</th>
+            <th style="padding:9px 10px;text-align:left">要不要视觉</th>
+            <th style="padding:9px 10px;text-align:left">靠哪个相机 / 手段</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr style="border-bottom:1px solid #e2e8f0">
+            <td style="padding:9px 10px"><b>L1 粗放</b><br>容差 ±5–10 cm</td>
+            <td style="padding:9px 10px">放到地面区域 / 大周转箱</td>
+            <td style="padding:9px 10px;color:#059669"><b>不需要</b></td>
+            <td style="padding:9px 10px">已知放货点位姿 + MoveIt2 + detach 回调（V0.6 现状）</td>
+          </tr>
+          <tr style="border-bottom:1px solid #e2e8f0;background:#f8fafc">
+            <td style="padding:9px 10px"><b>L2 中精度</b><br>容差 ±1–3 cm</td>
+            <td style="padding:9px 10px">放到货架格 / 定位托盘</td>
+            <td style="padding:9px 10px;color:#d97706"><b>建议要</b></td>
+            <td style="padding:9px 10px"><b>腕部相机</b>在下降前近距看放货点标记；<b>车尾相机</b>核对平台；放货点贴 AprilTag/色标做锚点</td>
+          </tr>
+          <tr style="background:#fef2f2">
+            <td style="padding:9px 10px"><b>L3 高精度 · 本项目选定</b><br>目标 &lt; ±1 cm；<b>硬验收 ≤ 2 cm</b></td>
+            <td style="padding:9px 10px">精密对接 / 料盘插装；本项目放货点</td>
+            <td style="padding:9px 10px;color:#dc2626"><b>必须</b></td>
+            <td style="padding:9px 10px"><b>腕部相机在下降前读货架锚点</b>校正落点 + <code>VERIFY_PLACE</code> 实测 ≤2 cm；&lt;1 cm 需力反馈（加严变更，非本次验收）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="conclusion" style="margin-top:16px;border-left-color:#dc2626">
+      <b>V0.9 定案（L3 / 末端 ≤2 cm）：</b>放货点贴唯一 AprilTag/色标锚点，<b>腕部相机在下降前回看一眼锚点</b>做最后校正，
+      <code>VERIFY_PLACE</code> 实测末端偏差 ≤2 cm 才算成功；超差 <code>PLACE_ACCURACY_EXCEEDED</code>，读不到锚点 <code>ANCHOR_NOT_VISIBLE</code> 走 Retry。
+      L1 按已知位姿保留为降级档，不是本项目目标。误差预算与逐 WORK 点货架条件见"放置闭环"页。
+    </div>
+    <div class="note">
+      用户疑问的直接回答：<b>抓取后货箱会挡住腕部相机正下方视野 → 车头前向相机此时也隔着货箱，确实看不清放货点。</b>
+      V0.9 的正解是把观察动作提前到<b>下降前的观察位姿</b>（货箱尚未遮住视线），腕部相机看货架锚点；不新增固定相机，仍属现成库集成（§2.1 边界内）。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 放置闭环 V0.9 ==================== -->
+<section class="view" id="place">
+  <div class="card">
+    <div class="conclusion" style="border-left-color:#dc2626">
+      <b>V0.9 核心改动：重启放置阶段的视觉闭环。</b>
+      你定的目标是 <b>L3 / 末端 ≤ 2 cm</b>。开环放置（V0.6 口径）只有 ±5–10 cm，因为"抓取后位姿确定"只保证<b>可重复</b>、不保证<b>准确</b>——
+      取货视觉误差（±2 cm 起）会一路累积到末端。要做到 2 cm，必须在最后一步用锚点把误差"归零"。
+    </div>
+
+    <h2 class="sec">放置阶段为什么是盲区（三路相机全部缺席）</h2>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1200 300" xmlns="http://www.w3.org/2000/svg">
+        <rect width="1200" height="300" fill="#fbfdff"/>
+        <g font-size="13" fill="#334155">
+          <rect x="30" y="30" width="350" height="105" rx="8" fill="#ecfdf5" stroke="#059669"/>
+          <text x="205" y="55" text-anchor="middle" font-weight="700" fill="#047857">抓取阶段 · 覆盖充分 ✓</text>
+          <text x="205" y="82" text-anchor="middle">front 粗定位 + 颜色 + wrist 近距 6D</text>
+          <text x="205" y="108" text-anchor="middle">能看到要抓的货箱状况</text>
+
+          <rect x="410" y="30" width="350" height="105" rx="8" fill="#fef2f2" stroke="#dc2626"/>
+          <text x="585" y="55" text-anchor="middle" font-weight="700" fill="#b91c1c">放置阶段（V0.8）· 盲区 ✗</text>
+          <text x="585" y="82" text-anchor="middle">front 伸出后被箱挡</text>
+          <text x="585" y="104" text-anchor="middle">wrist 被自己抓的箱挡 · rear 只看车内</text>
+
+          <rect x="790" y="30" width="380" height="105" rx="8" fill="#eff6ff" stroke="#2563eb"/>
+          <text x="980" y="55" text-anchor="middle" font-weight="700" fill="#1d4ed8">放置阶段（V0.9）· 闭环 ✓</text>
+          <text x="980" y="82" text-anchor="middle">货架贴锚点 + wrist 下降前观察位姿</text>
+          <text x="980" y="104" text-anchor="middle">VERIFY_PLACE 实测 ≤2 cm 才成功</text>
+
+          <text x="600" y="185" text-anchor="middle" font-weight="700">末端误差链（开环累积 → 锚点闭环归零）</text>
+          <text x="600" y="218" text-anchor="middle" font-size="12">取货视觉 ±2cm ⊕ 夹爪位姿 ⊕ 臂绝对定位 ⊕ 转挂复位 ⊕ 标称位姿误差 ⊕ detach 扰动</text>
+          <text x="600" y="252" text-anchor="middle" font-size="14" font-weight="700" fill="#b91c1c">开环 ±5–10 cm ──锚点闭环──▶ ≈ ±0.8–1.5 cm（目标 ≤ 2 cm）</text>
+        </g>
+      </svg>
+    </div>
+
+    <h2 class="sec" style="margin-top:20px">放置闭环状态机（L3 必走）</h2>
+    <div class="svg-wrap">
+      <svg viewBox="0 0 1200 130" xmlns="http://www.w3.org/2000/svg">
+        <rect width="1200" height="130" fill="#fbfdff"/>
+        <g font-size="12" fill="#1e293b">
+          <rect x="20" y="35" width="150" height="56" rx="8" fill="#e2e8f0" stroke="#475569"/>
+          <text x="95" y="68" text-anchor="middle">UNSTOW 取箱</text>
+          <rect x="205" y="35" width="190" height="56" rx="8" fill="#fce7f3" stroke="#be185d"/>
+          <text x="300" y="58" text-anchor="middle" font-weight="700">OBSERVE_PLACE</text>
+          <text x="300" y="78" text-anchor="middle" font-size="11">wrist 下降前读锚点</text>
+          <rect x="430" y="35" width="180" height="56" rx="8" fill="#e2e8f0" stroke="#475569"/>
+          <text x="520" y="68" text-anchor="middle">APPROACH_PLACE 下降</text>
+          <rect x="645" y="35" width="130" height="56" rx="8" fill="#e2e8f0" stroke="#475569"/>
+          <text x="710" y="68" text-anchor="middle">DETACH</text>
+          <rect x="810" y="35" width="190" height="56" rx="8" fill="#dbeafe" stroke="#2563eb"/>
+          <text x="905" y="58" text-anchor="middle" font-weight="700">VERIFY_PLACE</text>
+          <text x="905" y="78" text-anchor="middle" font-size="11">实测偏差 ≤2 cm?</text>
+          <rect x="1035" y="35" width="145" height="56" rx="8" fill="#ecfdf5" stroke="#059669"/>
+          <text x="1107" y="68" text-anchor="middle">SUCCESS / Retry</text>
+          <g stroke="#475569" stroke-width="1.5" fill="none" marker-end="url(#arrowhead2)">
+            <line x1="170" y1="63" x2="203" y2="63"/><line x1="395" y1="63" x2="428" y2="63"/>
+            <line x1="610" y1="63" x2="643" y2="63"/><line x1="775" y1="63" x2="808" y2="63"/>
+            <line x1="1000" y1="63" x2="1033" y2="63"/>
+          </g>
+          <defs><marker id="arrowhead2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>
+        </g>
+      </svg>
+    </div>
+
+    <h2 class="sec" style="margin-top:20px">"每个 WORK 点有货架"够不够：七项核对</h2>
+    <div style="overflow:auto">
+      <table style="width:100%;border-collapse:collapse;font-size:13px">
+        <thead><tr style="background:#0f172a;color:#fff"><th style="padding:9px 10px;text-align:left">条件</th><th style="padding:9px 10px;text-align:left">有货架自动满足？</th><th style="padding:9px 10px;text-align:left">还需补什么</th></tr></thead>
+        <tbody>
+          <tr style="border-bottom:1px solid #e2e8f0"><td style="padding:8px 10px">① 放货点锚点</td><td style="padding:8px 10px;color:#dc2626">否</td><td style="padding:8px 10px">贴 AprilTag/色标，标定"锚点→落位"变换（TBD-052）</td></tr>
+          <tr style="border-bottom:1px solid #e2e8f0"><td style="padding:8px 10px">② 放货点世界位姿精度</td><td style="padding:8px 10px;color:#dc2626">否</td><td style="padding:8px 10px">货架固定、位姿标定、与锚点绑定</td></tr>
+          <tr style="border-bottom:1px solid #e2e8f0"><td style="padding:8px 10px">③ 臂可达性</td><td style="padding:8px 10px;color:#dc2626">否</td><td style="padding:8px 10px">落在 [R_dead, R_eff]，yaw 使 +X 正对货架</td></tr>
+          <tr style="border-bottom:1px solid #e2e8f0"><td style="padding:8px 10px">④ 下降净空</td><td style="padding:8px 10px;color:#dc2626">否</td><td style="padding:8px 10px">货架上方无遮挡，纳入规划场景</td></tr>
+          <tr style="border-bottom:1px solid #e2e8f0"><td style="padding:8px 10px">⑤ 放置观察源</td><td style="padding:8px 10px;color:#dc2626">否</td><td style="padding:8px 10px">wrist 下降前观察位姿可见锚点（逐 WORK 点实测）</td></tr>
+          <tr style="border-bottom:1px solid #e2e8f0"><td style="padding:8px 10px">⑥ 机械收敛（加分）</td><td style="padding:8px 10px;color:#d97706">否</td><td style="padding:8px 10px">货架格做定位挡边/导角，吸收残余误差</td></tr>
+          <tr><td style="padding:8px 10px">⑦ 停稳互锁</td><td style="padding:8px 10px;color:#059669">是 ✓</td><td style="padding:8px 10px">由 §11 保证，不依赖货架</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <b>结论：</b>七项里只有"停稳互锁"自动满足，其余六项都是"有货架之后仍要补"的工作。不能只凭"每个 WORK 点有架子"放行 2 cm 验收。
+      另外诚实说明：2 cm 是<b>仿真范围内</b>的承诺（Gazebo 理想运动学）；真机 UR5e 绝对精度为毫米至厘米级，需逐台标定，本项目不做实机（任务书 §2.3）。
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 仿真 ==================== -->
+<section class="view" id="sim">
+  <div class="card">
+    <div class="conclusion info">
+      <b>仿真示例：</b>点“播放”或任意步骤按钮，观察臂姿态、货箱位置、相机视野与位姿来源。
+      V0.9 核心：<b>取货前用 front + wrist；放置前 L3 档再用 wrist 读货架锚点</b>（步骤 6b），
+      VERIFY_PLACE 实测 ≤2 cm 才成功；L1 降级档才全程不调用相机。
+    </div>
+    <div class="ctrl">
+      <button class="btn go" id="play">▶ 播放</button>
+      <button class="btn" id="prev">◀ 上一步</button>
+      <button class="btn" id="next">下一步 ▶</button>
+      <span style="font-size:13px;color:#475569" id="counter">步骤 1 / 7</span>
+      <div class="step-dots" id="dots"></div>
+    </div>
+    <div class="sim-layout">
+      <div class="sim-stage">
+        <div class="svg-wrap">
+          <svg viewBox="0 0 900 620" xmlns="http://www.w3.org/2000/svg" id="simsvg">
+            <defs>
+              <marker id="asim" markerWidth="8" markerHeight="8" refX="4" refY="4" orient="auto">
+                <path d="M0,0 L8,4 L0,8 z" fill="#0f172a"/>
+              </marker>
+            </defs>
+            <rect width="900" height="620" fill="#fbfdff"/>
+            <rect x="30" y="30" width="840" height="500" fill="url(#grid)" rx="8"/>
+
+            <!-- 底盘 -->
+            <rect x="150" y="180" width="420" height="250" rx="8" fill="#94a3b8" fill-opacity=".25" stroke="#475569" stroke-width="2"/>
+            <text x="170" y="202" font-size="12" fill="#334155" font-weight="700">AMR</text>
+            <text x="170" y="420" font-size="11" fill="#64748b">+X 车头 →</text>
+            <!-- 平台 -->
+            <rect x="185" y="215" width="150" height="180" rx="5" fill="#10b981" fill-opacity=".25" stroke="#047857" stroke-width="2"/>
+            <text x="260" y="315" font-size="11.5" fill="#047857" text-anchor="middle">载货平台</text>
+            <text x="260" y="333" font-size="10.5" fill="#047857" text-anchor="middle">slot_1..3</text>
+            <!-- 基座 -->
+            <circle cx="520" cy="305" r="18" fill="#f59e0b" fill-opacity=".5" stroke="#b45309" stroke-width="2"/>
+            <text x="520" y="345" font-size="11" fill="#92400e" text-anchor="middle">UR5e</text>
+            <!-- 取货点 / 放货点 -->
+            <rect x="630" y="270" width="90" height="70" rx="3" fill="#eab308" fill-opacity=".18" stroke="#a16207" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <text x="675" y="258" font-size="11" fill="#a16207" text-anchor="middle">取货点</text>
+            <rect x="630" y="90" width="90" height="70" rx="3" fill="#22c55e" fill-opacity=".18" stroke="#15803d" stroke-width="1.5" stroke-dasharray="5 4"/>
+            <text x="675" y="82" font-size="11" fill="#15803d" text-anchor="middle">放货点（存储区）</text>
+
+            <!-- 视野锥（动态） -->
+            <path id="cone-front" d="M540,300 L760,250 L760,360 Z" fill="#0ea5e9" fill-opacity=".14" stroke="#0ea5e9" stroke-dasharray="4 3"/>
+            <text id="lbl-front" x="655" y="320" font-size="11" fill="#0369a1">front</text>
+            <path id="cone-wrist" d="M600,270 L740,275 L740,320 Z" fill="#ec4899" fill-opacity=".16" stroke="#ec4899" stroke-dasharray="4 3"/>
+            <text id="lbl-wrist" x="660" y="262" font-size="11" fill="#be185d">wrist</text>
+
+            <!-- 臂（动态折线） -->
+            <path id="armpath" d="M520,305 L560,240 L640,290 L675,305" fill="none" stroke="#f59e0b" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+            <circle id="j1" cx="560" cy="240" r="6" fill="#fff" stroke="#b45309" stroke-width="2"/>
+            <circle id="j2" cx="640" cy="290" r="6" fill="#fff" stroke="#b45309" stroke-width="2"/>
+            <!-- 末端夹爪 -->
+            <g id="gripper">
+              <rect x="664" y="292" width="22" height="26" fill="none" stroke="#b45309" stroke-width="2"/>
+              <line x1="664" y1="298" x2="656" y2="298" stroke="#b45309" stroke-width="3"/>
+              <line x1="686" y1="298" x2="694" y2="298" stroke="#b45309" stroke-width="3"/>
+            </g>
+
+            <!-- 货箱（动态） -->
+            <g id="box">
+              <rect x="636" y="280" width="78" height="50" rx="3" fill="#eab308" stroke="#a16207" stroke-width="2"/>
+              <text x="675" y="312" font-size="13" fill="#713f12" text-anchor="middle" font-weight="700">A</text>
+            </g>
+
+            <text x="50" y="580" font-size="12.5" fill="#1e293b" id="cap">俯视示意 · 货箱颜色：黄=A，绿=B，红预留</text>
+          </svg>
+        </div>
+      </div>
+      <div class="sim-side">
+        <div class="kv">
+          <h3 id="st-name">1 · 导航到 WORK 点位</h3>
+          <div class="row"><b>位姿来源</b><span id="st-pose" class="tag-k">无（导航目标已知）</span></div>
+          <div class="row"><b>视觉相机</b><span id="st-cam" class="tag-n">未使用</span></div>
+          <div class="row"><b>臂状态</b><span id="st-arm">收拢在安全位</span></div>
+          <div class="row"><b>判定</b><span id="st-judge">到位 + 停稳</span></div>
+        </div>
+        <div class="desc">
+          <div class="p">本阶段说明</div>
+          <div id="st-desc">AMR 沿导航路径到达 WORK 点位，车头 +X 正对取货点；到位后锁止底盘、车速归零，才开始臂动作（停稳互锁）。</div>
+          <div class="criteria" id="st-crit">约束：臂只在停稳后动作；无独立急停节点（V2 口径）。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+// ---------- Tab 切换 ----------
+document.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('click',function(){
+    document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('active')});
+    document.querySelectorAll('.view').forEach(function(x){x.classList.remove('active')});
+    t.classList.add('active');
+    document.getElementById(t.dataset.v).classList.add('active');
+  });
+});
+
+// ---------- 仿真步骤 ----------
+var armStates=[
+  '收拢在安全位','伸向车外货箱，摆观察位姿','末端到抓取位、夹爪闭合',
+  '基座回转 ~180° 运向 −X 平台','回安全位并锁止','平台取下货箱、伸向观察位',
+  '下降前读锚点（货箱尚未遮挡）','按实测位姿下降→DETACH→VERIFY→回安全位'
+];
+var steps = [
+  {
+    name:'1 · 导航到 WORK 点位', pose:'无（导航目标已知）', cam:'未使用',
+    judge:'到位 + 停稳', camCls:'tag-n', poseCls:'tag-k',
+    desc:'AMR 到达 WORK 点位，车头 +X 正对取货点；到位后锁止底盘、车速归零，才开始臂动作（停稳互锁）。',
+    crit:'约束：臂只在停稳后动作；无独立急停节点（V2 口径）。',
+    arm:'M520,305 L500,230 L560,205 L540,245', j1:[500,230], j2:[560,205],
+    grip:[534,238], box:[636,280], boxLabel:'A', showFront:false, showWrist:false,
+    cap:'俯视示意 · AMR 到位、车头朝向取货点，臂收拢'
+  },
+  {
+    name:'2 · PRE_GRASP / ALIGN', pose:'视觉估计取货位姿', cam:'front 粗定位 + wrist 精定位',
+    judge:'三重约束选中目标 + 置信度检查', camCls:'tag-v', poseCls:'tag-v',
+    desc:'前向相机先粗定位并做颜色分类（黄→A），腕部相机近距精定位，HSV 阈值 + 连通域 + 点云 ICP 得到货箱 6D 位姿，修正抓取目标。',
+    crit:'失败原因：NO_BOX_IN_VIEW / COLOR_AMBIGUOUS / ICP_LOW_FITNESS → 走既有 Retry。',
+    arm:'M520,305 L545,225 L635,250 L672,300', j1:[545,225], j2:[635,250],
+    grip:[666,292], box:[636,280], boxLabel:'A', showFront:true, showWrist:true,
+    cap:'front + wrist 视野同时覆盖取货点：先选箱、再精定位'
+  },
+  {
+    name:'3 · APPROACH / GRASP / ATTACH', pose:'上一步视觉修正后的取货位姿', cam:'不参与（已到位）',
+    judge:'夹爪闭合反馈 + attach 回调（双条件）', camCls:'tag-n', poseCls:'tag-k',
+    desc:'MoveIt2 按视觉修正位姿规划到抓取位，夹爪闭合并等待 effort 稳定； Gazebo attach 插件建立末端 fixed joint，货箱开始跟随末端。',
+    crit:'成功必须同时满足“夹爪闭合 + attach 回调”；只看颜色识别不算成功。',
+    arm:'M520,305 L550,235 L640,270 L675,300', j1:[550,235], j2:[640,270],
+    grip:[669,290], box:[636,278], boxLabel:'A', showFront:false, showWrist:false,
+    cap:'抓取成功：货箱 attach 到 tool0，相对末端位姿确定'
+  },
+  {
+    name:'4 · RETRACT / STOW（转挂平台）', pose:'已知 slot 位姿（车体几何）', cam:'车尾相机核对落位（可选）',
+    judge:'attach 到 cargo_platform_link 回调 + 占用表', camCls:'tag-k', poseCls:'tag-k',
+    desc:'臂抬起货箱、基座回转约 180°，把货箱移到载货平台槽位上方下降入槽；末端 detach、平台 attach 完成转挂。车尾角部高位相机（V0.8，z≈0.85）从侧上方越过箱顶看货箱是否落进 slot 的最上层（仅核对，不进位姿闭环）。',
+    crit:'平台正上方保持净空（≥货箱高+夹爪包络+裕度）；车尾相机水平投影在 slot 外、光心高于箱顶+Δ_look（§4.11）。',
+    arm:'M520,305 L450,215 L330,250 L285,290', j1:[450,215], j2:[330,250],
+    grip:[279,282], box:[242,262], boxLabel:'A', showFront:false, showWrist:false,
+    cap:'回转 180° 到平台：货箱跟随末端，靠已知 slot 位姿，不用相机'
+  },
+  {
+    name:'5 · SAFE_HOME / 运输', pose:'—', cam:'未使用',
+    judge:'互锁：底盘运动期间臂不动', camCls:'tag-n', poseCls:'tag-n',
+    desc:'臂回安全位，底盘解锁，AMR 载着货箱驶向放货点；运输途中臂保持收拢，避免质心外移与碰撞。',
+    crit:'互锁：停稳才能动臂、臂回安全位才能行车。',
+    arm:'M520,305 L500,230 L560,205 L540,245', j1:[500,230], j2:[560,205],
+    grip:[534,238], box:[242,262], boxLabel:'A', showFront:false, showWrist:false,
+    cap:'运输中：货箱在车载平台，臂收拢（腕部相机此刻即使被挡也无关）'
+  },
+  {
+    name:'6 · UNSTOW（从平台取箱）', pose:'已知 slot 位姿（车体几何）', cam:'车尾相机核对最上层',
+    judge:'平台 detach + 末端 attach 回调', camCls:'tag-k', poseCls:'tag-k',
+    desc:'臂回到平台槽位上方，从 cargo_platform_link detach、末端 attach 取回货箱，准备放到货架。车尾角部高位相机核对最上层落位。',
+    crit:'占用表 layer 号连续、自顶向下（LIFO）取；车尾相机只看最上层。',
+    arm:'M520,305 L450,215 L330,250 L285,290', j1:[450,215], j2:[330,250],
+    grip:[279,282], box:[242,262], boxLabel:'A', showFront:false, showWrist:false,
+    cap:'UNSTOW：从平台槽位取回货箱（已知位姿）'
+  },
+  {
+    name:'6b · OBSERVE_PLACE（V0.9 关键）', pose:'锚点实测 → 校正放货点位姿', cam:'wrist 下降前观察位姿读货架锚点',
+    judge:'锚点检测置信度检查', camCls:'tag-v', poseCls:'tag-v',
+    desc:'臂带货箱移到下降前观察位姿——货箱尚未伸到锚点正上方，腕部相机能看到货架 AprilTag/色标，近距读锚点 6D；加已知“锚点→目标落位”变换得到实测放货点位姿，替代标称位姿。',
+    crit:'读不到锚点 → ANCHOR_NOT_VISIBLE 走 Retry；每 WORK 点须在 P4 实测此观察位姿可见锚点。',
+    arm:'M520,305 L560,220 L650,165 L668,140', j1:[560,220], j2:[650,165],
+    grip:[664,135], box:[636,105], boxLabel:'A', showFront:false, showWrist:true,
+    cap:'V0.9 关键：下降前读锚点，把开环累积误差归零（货箱尚未遮挡）'
+  },
+  {
+    name:'7 · APPROACH_PLACE / DETACH / VERIFY', pose:'上一步实测的放货点位姿', cam:'VERIFY_PLACE：wrist 核对落位',
+    judge:'实测末端偏差 ≤ 2 cm + detach 回调 + 占用表一致', camCls:'tag-v', poseCls:'tag-v',
+    desc:'MoveIt2 按实测位姿下降、DETACH 释放货箱；VERIFY_PLACE 用腕部相机实测箱体落位与目标欧式距离，≤2 cm 才 SUCCESS，超差 PLACE_ACCURACY_EXCEEDED 走 Retry。detach 回调只证明放开了，不证明放准了。',
+    crit:'≤2 cm 是硬验收；超差不得静默通过；L1 降级档才用已知位姿、不做此判定。',
+    arm:'M520,305 L500,230 L560,205 L540,245', j1:[500,230], j2:[560,205],
+    grip:[534,238], box:[636,90], boxLabel:'A', showFront:false, showWrist:false,
+    cap:'完成：靠实测判定“放准了”（颜色只作 goods_id 标记，不作成功判定）'
+  }
+];
+
+var cur = 0, timer = null;
+var $ = function(id){return document.getElementById(id)};
+
+function apply(i){
+  var s = steps[i]; cur = i;
+  $('st-name').textContent = s.name;
+  $('st-pose').textContent = s.pose; $('st-pose').className = s.poseCls;
+  $('st-cam').textContent = s.cam; $('st-cam').className = s.camCls;
+  $('st-arm').textContent = armStates[i];
+  $('st-judge').textContent = s.judge;
+  $('st-desc').textContent = s.desc;
+  $('st-crit').textContent = s.crit;
+  $('counter').textContent = '步骤 ' + (i+1) + ' / ' + steps.length;
+  $('armpath').setAttribute('d', s.arm);
+  $('j1').setAttribute('cx', s.j1[0]); $('j1').setAttribute('cy', s.j1[1]);
+  $('j2').setAttribute('cx', s.j2[0]); $('j2').setAttribute('cy', s.j2[1]);
+  $('gripper').setAttribute('transform','translate('+(s.grip[0]-675)+','+(s.grip[1]-305)+')');
+  $('box').setAttribute('transform','translate('+(s.box[0]-636)+','+(s.box[1]-280)+')');
+  $('cone-front').style.display = s.showFront?'block':'none';
+  $('lbl-front').style.display = s.showFront?'block':'none';
+  $('cone-wrist').style.display = s.showWrist?'block':'none';
+  $('lbl-wrist').style.display = s.showWrist?'block':'none';
+  $('cap').textContent = s.cap;
+  document.querySelectorAll('.dot').forEach(function(d,k){d.classList.toggle('on',k===i)});
+}
+var dots = $('dots');
+steps.forEach(function(_,i){
+  var b=document.createElement('button'); b.className='dot'; b.textContent=(i+1);
+  b.addEventListener('click',function(){stop();apply(i)}); dots.appendChild(b);
+});
+function stop(){ if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ 播放'} }
+$('play').addEventListener('click',function(){
+  if(timer){stop();return}
+  $('play').textContent='❚❚ 暂停';
+  timer=setInterval(function(){apply((cur+1)%steps.length)},2200);
+});
+$('prev').addEventListener('click',function(){stop();apply((cur-1+steps.length)%steps.length)});
+$('next').addEventListener('click',function(){stop();apply((cur+1)%steps.length)});
+apply(0);
+</script>
+</body>
+</html>

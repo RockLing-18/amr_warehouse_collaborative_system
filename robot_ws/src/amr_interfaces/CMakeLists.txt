@@ -13,6 +13,7 @@ find_package(rosidl_default_generators REQUIRED)
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/AmrNavigateToPose.action"
   "srv/GetRobotPose.srv"
+  "srv/EstimatePose.srv"
   "msg/NavigationState.msg"
   "msg/MapInfo.msg"
   "msg/RobotPose.msg"

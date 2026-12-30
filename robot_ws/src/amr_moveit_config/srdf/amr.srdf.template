@@ -1,0 +1,140 @@
+<?xml version="1.0"?>
+<!--
+  V4 P3 SRDF 文本模板（由 move_group.launch.py 做 <robot_prefix> -> robot01_ 字符串替换，
+  不经过 xacro 执行；因此扩展名为 .template 而非 .xacro）。
+
+  依据：docs/architecture/roadmap/v4-moveit2-config-design.md §4/§5
+  + docs/development/v4-full-load-sweep-checklist.md §5.3/§6（TBD-058）。
+
+  重要口径：
+  1. 不设 world virtual joint；规划根系 = <robot_prefix>base_footprint。
+  2. arm 链端点 = <robot_prefix>arm_base_link -> <robot_prefix>arm_tool0。
+  3. gripper 不进 moveit_controllers.yaml；open/closed 仅为状态参考，不参与 MoveIt 执行链。
+  4. grasp 使用离线净空最优候选 D（对激光 +437 mm，姿态与实测 Q_grasp 一致），
+     仍待 G1 check_collisions + Gazebo 实抓复验；原实测 Q_grasp 与激光干涉 ~45 mm，禁止作为规划目标。
+  5. idle_over_platform 为离线 IK 候选（tool0=(-0.09,0,0.62)，指尖最低 0.475 m），
+     待 P3 G3 五条约束复核后冻结（TBD-054）。
+  6. place_release_ref 仅作 IK 种子/回归基准；运行期释放位必须按
+     z_tool0 = z_tray_top + grip_offset + Delta_safe 求 IK，禁止当固定释放目标下发。
+  7. 不得出现贴合位 [0.2167,-2.1572,-1.7937,-0.7614,1.5708,-1.3541]、
+     压低补偿位 -2.1875/-1.8002/-0.7247、-2.2243/-1.8055/-0.6825、
+     Q_place_hover（+21 mm）及夹爪 [0.02,0.02]。
+  8. disable_collisions 为临时白名单（TBD-056）：仅含相邻对、设计重叠对与两指互斥对；
+     须用 moveit_setup_assistant 对 robot01_ 展开后的整机 URDF 重新生成并回填后再做 G4/G5。
+     严禁把激光支架（laser_link / laser_cylinder_link）与臂段加入忽略白名单。
+-->
+<robot name="amr">
+  <group name="arm">
+    <chain base_link="<robot_prefix>arm_base_link" tip_link="<robot_prefix>arm_tool0"/>
+  </group>
+
+  <group name="gripper">
+    <link name="<robot_prefix>arm_gripper_base_link"/>
+    <link name="<robot_prefix>arm_finger_left_link"/>
+    <link name="<robot_prefix>arm_finger_right_link"/>
+    <joint name="<robot_prefix>arm_finger_left_joint"/>
+    <joint name="<robot_prefix>arm_finger_right_joint"/>
+  </group>
+
+  <!-- ============ arm named poses（rad） ============ -->
+  <!-- home = 实测 Q_pre；tool0 (1.0157, 0.0042, 0.6160)，z 轴朝下、yaw -90° -->
+  <group_state name="home" group="arm">
+    <joint name="<robot_prefix>arm_shoulder_pan_joint" value="-0.2047"/>
+    <joint name="<robot_prefix>arm_shoulder_lift_joint" value="0.300"/>
+    <joint name="<robot_prefix>arm_elbow_joint" value="-1.5708"/>
+    <joint name="<robot_prefix>arm_wrist_1_joint" value="-0.300"/>
+    <joint name="<robot_prefix>arm_wrist_2_joint" value="-1.5708"/>
+    <joint name="<robot_prefix>arm_wrist_3_joint" value="-0.2047"/>
+  </group_state>
+
+  <!-- grasp = 离线候选 D（待 G1/Gazebo 实抓复验，TBD-058）；与实测 Q_grasp 同 tool0 (1.039,-0.001,0.173) / (-180,0,-90)° -->
+  <group_state name="grasp" group="arm">
+    <joint name="<robot_prefix>arm_shoulder_pan_joint" value="-0.2052"/>
+    <joint name="<robot_prefix>arm_shoulder_lift_joint" value="-0.0754"/>
+    <joint name="<robot_prefix>arm_elbow_joint" value="0.6862"/>
+    <joint name="<robot_prefix>arm_wrist_1_joint" value="0.9600"/>
+    <joint name="<robot_prefix>arm_wrist_2_joint" value="1.5708"/>
+    <joint name="<robot_prefix>arm_wrist_3_joint" value="2.9364"/>
+  </group_state>
+
+  <!-- place_release_ref = 推导值，仅 IK 种子/回归基准，禁止直接下发为释放目标 -->
+  <group_state name="place_release_ref" group="arm">
+    <joint name="<robot_prefix>arm_shoulder_pan_joint" value="0.2168"/>
+    <joint name="<robot_prefix>arm_shoulder_lift_joint" value="-2.0787"/>
+    <joint name="<robot_prefix>arm_elbow_joint" value="-1.7365"/>
+    <joint name="<robot_prefix>arm_wrist_1_joint" value="-0.8973"/>
+    <joint name="<robot_prefix>arm_wrist_2_joint" value="1.5709"/>
+    <joint name="<robot_prefix>arm_wrist_3_joint" value="-1.3541"/>
+  </group_state>
+
+  <!-- place_retreat = 实测 Q_up；释放后垂直抬升撤离位 -->
+  <group_state name="place_retreat" group="arm">
+    <joint name="<robot_prefix>arm_shoulder_pan_joint" value="0.217"/>
+    <joint name="<robot_prefix>arm_shoulder_lift_joint" value="-1.912"/>
+    <joint name="<robot_prefix>arm_elbow_joint" value="-1.615"/>
+    <joint name="<robot_prefix>arm_wrist_1_joint" value="-1.186"/>
+    <joint name="<robot_prefix>arm_wrist_2_joint" value="1.571"/>
+    <joint name="<robot_prefix>arm_wrist_3_joint" value="-1.354"/>
+  </group_state>
+
+  <!-- idle_over_platform = 离线 IK 候选（待实测冻结，TBD-054）；tool0=(-0.09,0,0.62)，指尖最低 0.475 m -->
+  <group_state name="idle_over_platform" group="arm">
+    <joint name="<robot_prefix>arm_shoulder_pan_joint" value="0.2876"/>
+    <joint name="<robot_prefix>arm_shoulder_lift_joint" value="-1.5661"/>
+    <joint name="<robot_prefix>arm_elbow_joint" value="-2.0264"/>
+    <joint name="<robot_prefix>arm_wrist_1_joint" value="-1.1199"/>
+    <joint name="<robot_prefix>arm_wrist_2_joint" value="1.5708"/>
+    <joint name="<robot_prefix>arm_wrist_3_joint" value="-1.2832"/>
+  </group_state>
+
+  <!-- ============ gripper group_state（仅参考，不参与 MoveIt 执行） ============ -->
+  <group_state name="open" group="gripper">
+    <joint name="<robot_prefix>arm_finger_left_joint" value="0.0"/>
+    <joint name="<robot_prefix>arm_finger_right_joint" value="0.0"/>
+  </group_state>
+  <group_state name="closed" group="gripper">
+    <joint name="<robot_prefix>arm_finger_left_joint" value="0.0105"/>
+    <joint name="<robot_prefix>arm_finger_right_joint" value="0.0105"/>
+  </group_state>
+
+  <!-- ============ 临时 disable_collisions 白名单（TBD-056） ============ -->
+  <!-- 底盘固定结构：相邻对 -->
+  <disable_collisions link1="<robot_prefix>base_footprint" link2="<robot_prefix>base_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>imu_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>laser_cylinder_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>laser_cylinder_link" link2="<robot_prefix>laser_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>left_wheel_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>right_wheel_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>front_left_caster_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>front_right_caster_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>back_left_caster_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>back_right_caster_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>ballast_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>cargo_platform_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>base_link" link2="<robot_prefix>arm_mount_link" reason="Adjacent"/>
+  <!-- 设计内重叠：低位配重内置于车斗底板下方（非相邻，几何有意重叠） -->
+  <disable_collisions link1="<robot_prefix>ballast_link" link2="<robot_prefix>cargo_platform_link" reason="Default"/>
+
+  <!-- UR5e 链：相邻对（含官方宏的固定过渡 link） -->
+  <disable_collisions link1="<robot_prefix>arm_mount_link" link2="<robot_prefix>arm_base_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_base_link" link2="<robot_prefix>arm_base_link_inertia" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_base_link" link2="<robot_prefix>arm_base" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_base_link" link2="<robot_prefix>arm_shoulder_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_shoulder_link" link2="<robot_prefix>arm_upper_arm_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_upper_arm_link" link2="<robot_prefix>arm_forearm_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_forearm_link" link2="<robot_prefix>arm_wrist_1_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_wrist_1_link" link2="<robot_prefix>arm_wrist_2_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_wrist_2_link" link2="<robot_prefix>arm_wrist_3_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_wrist_3_link" link2="<robot_prefix>arm_ft_frame" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_wrist_3_link" link2="<robot_prefix>arm_flange" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_flange" link2="<robot_prefix>arm_tool0" reason="Adjacent"/>
+
+  <!-- 夹爪与腕相机：相邻对 + 两指互斥 -->
+  <disable_collisions link1="<robot_prefix>arm_tool0" link2="<robot_prefix>arm_gripper_base_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_gripper_base_link" link2="<robot_prefix>arm_finger_left_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_gripper_base_link" link2="<robot_prefix>arm_finger_right_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_finger_left_link" link2="<robot_prefix>arm_finger_right_link" reason="Never"/>
+  <disable_collisions link1="<robot_prefix>arm_tool0" link2="<robot_prefix>arm_wrist_camera_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_wrist_camera_link" link2="<robot_prefix>arm_wrist_camera_lens_link" reason="Adjacent"/>
+  <disable_collisions link1="<robot_prefix>arm_wrist_camera_link" link2="<robot_prefix>arm_wrist_camera_optical_link" reason="Adjacent"/>
+</robot>

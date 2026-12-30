@@ -1,0 +1,20 @@
+# EstimatePose
+# 纯视觉单帧目标 6D 位姿估计（P4 / R5：无 AprilTag、无色标）
+# 由 amr_vision 包节点 amr_vision_pose 提供；P5 amr_manipulation 调用
+# 约定：请求 frame 无关（hint 以 base_link 表达），响应 pose 固定 base_link
+# 详见 docs/architecture/roadmap/v4-perception-design.md §3（TBD-059 待 P5 联调冻结）
+
+# ===== Request =====
+string goods_id          # 目标货物类别（对应颜色键：red / yellow / green）；"" = 调试（不限定颜色，取视野内最大前景）
+string camera_source     # 固定 "wrist"（当前唯一有效值，其他值直接失败）
+string target_ref        # 已知大致位置/槽位/取货点 id（保留字段，当前未参与计算），可空
+geometry_msgs/Pose hint  # 粗位姿（base_link，可选）：用于候选选择、ROI 裁剪与 yaw 消歧
+---
+# ===== Response =====
+bool success
+string reason            # OK | NO_FRAME | NO_BOX_IN_VIEW | COLOR_AMBIGUOUS | DEPTH_INVALID | LOW_CONFIDENCE | UNKNOWN_GOODS | UNSUPPORTED_SOURCE
+string goods_id          # 实际选中的颜色对应 goods_id（失败时为请求值）
+geometry_msgs/PoseStamped pose   # frame_id = base_link（带前缀，如 robot01_base_link）
+float32 confidence       # 0~1
+uint32 inlier_count      # 参与平面拟合的点数（诊断用）
+string method            # PLANE_RECT（当前唯一方法）

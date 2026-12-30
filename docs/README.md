@@ -33,7 +33,15 @@
 - [HTTP 错误码](requirements/http-error-codes.md)：Edge HTTP API 的统一响应和错误码。
 - [AMR 待补报文件格式](requirements/pending-task-reports-format.md)：`pending_task_reports.json` 结构、写入和清理规则。
 - [项目待办与交付清单](TODO.md)：后续开发、测试和验收的工作清单。
-- [构建与启动说明](development/build-run.md)：Edge、ROS2 workspace、AMR 启动命令。
+- [构建与启动说明](development/build-run.md)：Edge、ROS2 workspace、AMR 启动命令；§9 为 V4 抓取闭环安装与定稿操作步骤。
+- [V4 抓取—放置联调结论与实现约束](development/v4-grasp-place-lessons.md)：下落高度定量账、释放高度公式、禁止项与视觉闭环方向。
+- [V4 抓取—放置完整执行步骤（Runbook）](development/v4-grasp-place-runbook.md)：Step 0～13 完整 `ros2` 指令、每关独立判据与异常速查（附释放高度修订提示）。
+- [V4 术语速查表（机械臂集成）](development/v4-glossary.md)：ROS2 基础 / 坐标与 TF / MoveIt2 规划层 / 执行接口 / 抓取物理 / 系统流程六类术语的大白话对照与本项目对应项。
+- [V4 开放问题分类与方案评估矩阵](architecture/roadmap/v4-open-issues-decision-matrix.md)：A–G 七类 22 个问题的现状、可选方案与优缺点、推荐默认及 10 项待拍板决策清单。
+- [V4 抓前空爪观察目标平台方案（Proposed）](architecture/roadmap/v4-observe-before-grasp-design.md)：单路 Eye-in-Hand 下「观察与夹持解耦」流程、状态机草案、缓存参考系/三次微调/空闲位评估、冲突处置与 6 个待确认问题。
+- [V4 P3 `amr_moveit_config` 配置与 named pose 设计（Implemented，未实测）](architecture/roadmap/v4-moveit2-config-design.md)：包形态与按 `robot_id` 渲染、SRDF/规划管线/控制器接线、named pose 冻结表（含取消 `place`/`stow` 固定角与新增 `idle_over_platform`）、P3 闸门 G0–G5、缺环境时的安装命令与 TBD-054~057；配置包已落地于 `robot_ws/src/amr_moveit_config/`。
+- [V4 回转扫掠验算清单：6 箱满载 + 激光支架（Planned）](development/v4-full-load-sweep-checklist.md)：UR5e FK 对拍后的离线净空核算——**实测 `Q_grasp` 上臂与激光干涉 ~45 mm（阻断级，TBD-058）**、六槽两段式放置净空、`idle_over_platform` 候选与 G4/G5 逐项验收清单。
+- [V4 P4 视觉感知设计与 `amr_vision` 包设计（Partially Implemented：V0 离线通过）](architecture/roadmap/v4-perception-design.md)：视觉节点独立为 `amr_vision` 包（`EstimatePose` 服务、纯函数模块 params/color_selector/depth_roi/pose_fitter/pipeline、`vision_params.yaml`）；**包与 `EstimatePose.srv` 已落地于 `robot_ws/src/amr_vision/`，V0 合成场景单测 40 项通过（1.5 mm 噪声下位置 ≤4.3 mm、yaw ≤0.74°）**；V1–V5（Gazebo 出图/实测 6D/观察位姿/失败注入）与 TBD-045/049/059/060/061 仍待 ROS 环境执行。
 - [导航地图/代价图排查记录](development/troubleshooting-navigation.md)：namespace、TF、lifecycle、initialpose 时序的分层排查案例。
 
 ## 架构文档

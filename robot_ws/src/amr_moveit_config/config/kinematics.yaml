@@ -1,0 +1,6 @@
+# V4 P3：arm 规划组运动学求解器（组名不含 robot_id 前缀）
+# 依据：v4-moveit2-config-design.md D5/KDL；P3 不引入 ur_kinematics 解析解。
+arm:
+  kinematics_solver: kdl_kinematics_plugin/KDLKinematicsPlugin
+  kinematics_solver_search_resolution: 0.005
+  kinematics_solver_timeout: 0.05

@@ -1,0 +1,58 @@
+# V4 P3：MoveIt 侧关节限位与速度/加速度缩放（TBD-055）
+# 位置上限沿用 URDF / ur_description 官方 ±2π，不做 M_tilt 收紧（D5-1）。
+# 加速度限位必须写：Humble 默认 TOTG 与 Pilz 均依赖它，缺省等于瞬时起停。
+# 数值为初值，待 G2/G3 实测调整；<robot_prefix> 由 move_group.launch.py 替换。
+robot_description_planning:
+  default_velocity_scaling_factor: 0.3
+  default_acceleration_scaling_factor: 0.3
+
+  # Pilz LIN/CIRC 所需的笛卡尔限制（Pilz 从 robot_description_planning.cartesian_limits 读取）
+  cartesian_limits:
+    max_trans_vel: 0.5
+    max_trans_acc: 1.0
+    max_trans_dec: -1.0
+    max_rot_vel: 0.8
+
+  joint_limits:
+    <robot_prefix>arm_shoulder_pan_joint:
+      has_velocity_limits: true
+      max_velocity: 2.0
+      has_acceleration_limits: true
+      max_acceleration: 5.0
+      has_deceleration_limits: true
+      max_deceleration: -5.0
+    <robot_prefix>arm_shoulder_lift_joint:
+      has_velocity_limits: true
+      max_velocity: 2.0
+      has_acceleration_limits: true
+      max_acceleration: 5.0
+      has_deceleration_limits: true
+      max_deceleration: -5.0
+    <robot_prefix>arm_elbow_joint:
+      has_velocity_limits: true
+      max_velocity: 2.0
+      has_acceleration_limits: true
+      max_acceleration: 5.0
+      has_deceleration_limits: true
+      max_deceleration: -5.0
+    <robot_prefix>arm_wrist_1_joint:
+      has_velocity_limits: true
+      max_velocity: 2.0
+      has_acceleration_limits: true
+      max_acceleration: 5.0
+      has_deceleration_limits: true
+      max_deceleration: -5.0
+    <robot_prefix>arm_wrist_2_joint:
+      has_velocity_limits: true
+      max_velocity: 2.0
+      has_acceleration_limits: true
+      max_acceleration: 5.0
+      has_deceleration_limits: true
+      max_deceleration: -5.0
+    <robot_prefix>arm_wrist_3_joint:
+      has_velocity_limits: true
+      max_velocity: 2.0
+      has_acceleration_limits: true
+      max_acceleration: 5.0
+      has_deceleration_limits: true
+      max_deceleration: -5.0

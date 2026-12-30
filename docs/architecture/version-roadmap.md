@@ -54,7 +54,7 @@
 | **V1.5** | 验证基线 | `Planned` | V1 | **不新增任何业务功能**，只补测试证据与可观测性 | AC-011~014 全部实测通过并归档证据 |
 | **V2** | 资源仲裁 + 执行层骨架 | `Implemented` | V1.5 | 交通路权、电量真实化、行为树执行骨架 | 已交付并回归通过；数值参数采用调试默认值，生产值 V3 联调实测 |
 | **V3** | 云端平台 + Web 看板 | `Implemented`（2026-12-17 演示级验收通过、结案） | V2 | **公网** Cloud 通过 MQTT 5.0 下发任务、Edge 单向出站自注册、按真实比例的地图看板；**只加通道与观察层，不碰仿真与机器人本体** | 已交付：Cloud/Web/Edge `CloudLink` 全部实现，Ubuntu 实机端到端联调通过（注册/位姿/任务/地图同步/异常路径 7 条不可协商项）；`git diff` 不触碰 `data/`、`simulation_ws/`、`amr_description`。生产级 HA/TLS/集群移交后续版本 |
-| **V4** | 车顶机械臂（移动操作） | `Planned` | V3 | 第一阶段货箱物理挂载，第二阶段停稳后抓取、替换行为树 `Grasp` 叶节点 | 货箱可见地随车移动；真实抓取成功/失败可观测、不翻车、多机隔离保持 |
+| **V4** | 车顶机械臂（移动操作） | `Planned`（**设计已冻结，2026-12-28 ADR-0005 转 Accepted**） | V3 | 第一阶段货箱物理挂载，第二阶段停稳后抓取、替换行为树 `Grasp` 叶节点；单路腕部 Eye-in-Hand 纯视觉、直接 MoveIt2、单层 6 箱、贴合/转挂 | 货箱可见地随车移动；真实抓取成功/失败可观测、不翻车、多机隔离保持、放货 ≤2 cm；见 `roadmap/v4-observe-before-grasp-design.md` 与 `roadmap/v4-open-issues-decision-matrix.md` |
 
 **不设 V5。** 行为树并入 V2，理由见第 3 节。
 
@@ -212,14 +212,14 @@ V1 (已交付)
 | TBD-027 | V3 | 双 EMQX 连接细节 | **已关闭（2026-12-08）**：**不用 Broker Bridge**；Edge 内新增 `CloudLink` 作为 MQTT 5.0 客户端直连云端 broker（应用层桥接），凭据由 HTTPS `enroll` 发放并落盘缓存，ACL 锁 `warehouse/{自身id}/#`；链路**仅 Edge 出站**，Cloud 不反连。见 ADR-0004、V3 实现规格 §7.2 | 否（已关闭） |
 | TBD-028 | V4（2026-12-08 由 V3 移交） | 货箱模型与挂载 | 货箱模型来源（新 SDF 还是复用 world）、`attach/detach` 插件选型、载重是否影响底盘动力学。V3 不碰仿真，本项随货箱挂载进入 V4 第一阶段，开工前必须明确 | 是 |
 | TBD-029 | V3 | 云端是否改变选机语义 | **已关闭（2026-12-08）**：不放宽。仍要求 `robot_ids` 非空，Web 侧只做「从当前仓库 AMR 中勾选」，不做自动选机；自动调度属 SRS 8.3 | 否（已关闭） |
-| TBD-030 | V4 | 机械臂形态与控制 | 自由度、夹爪类型、MoveIt2 还是预定义关节轨迹、是否引入深度相机 | 是 |
-| TBD-031 | V4 | 抓取成功判定 | 接触检测 / 夹爪闭合反馈 / 超时判定；抓取失败的重试与回退策略 | 是 |
+| TBD-030 | V4 | 机械臂形态与控制 | **已冻结**：UR5e 6DOF + 两指平行夹爪 + 直接 MoveIt2；单路腕部 Eye-in-Hand RGB-D、纯视觉无 AprilTag/色标 | 否（已关闭） |
+| TBD-031 | V4 | 抓取成功判定 | **已按实测修订**：「夹爪位置到位 + attach 回调成功」，effort 降为可选加严，抬升后箱 z 上升作独立物理佐证 | 否（已关闭） |
 | TBD-032 | V4 | 车顶臂对模型与 TF 的影响 | mass/inertia 重调范围、`base->arm` TF 链、多机 namespace 下 MoveIt 配置生成方式 | 是 |
 | TBD-033 | 跨版本 | 演示与证据归档规范 | 每版日志片段、SQLite 前后对比、GIF/截图、验证报告的存放路径与命名 | 否 |
 | TBD-034 | 跨版本 | 回归测试基线 | 是否引入 gtest / 集成测试框架；最小自动化用例集范围 | 否 |
 | TBD-035 | V2 | 充电源形态 | **已冻结：采用 B 方案**（`amr_power_manager` 本地按 `charge_pct_per_min` 时间积分；无独立充电模拟器、无远端充电源、无 `ChargeSource` 抽象）。仅剩速率数值待 TBD-022 一并确定 | 否（已关闭） |
 | TBD-036 | V2 | 消耗档位判定信号 | **已冻结：采用 D 方案**——`amr_behavior_manager` 用专用、单向、不含 `battery` 的 `PowerMode` 声明 IDLE/WORK/CHARGING，`amr_power_manager` 查表积分、零判定、零 `cmd_vel` 订阅；`power_mode` / `power_level` 两个 topic 与两条 msg 须登记接口契约；V2 不为 V4 预留运行时耗电判定机制；V4 抢占策略缺口已转 TBD-037。决策记录见 V2 分册 3.3.2.2、落地细则见 3.3.2.3 | 否（已关闭） |
-| TBD-037 | V4 | 机械臂抓取途中的低电量抢占策略 | BT `ReactiveFallback(BatteryOK?)` 在臂动作执行中电量跌破阈值时，是否允许打断臂动作回充；与安全互锁「急停必须能中断臂动作」的边界；如需体现臂耗电，是否采用 D 方案的 `MODE_ARM_ACTIVE` 扩展（加 1 枚举 + 1 行配置）。见 V4 分册 3.6 | 是 |
+| TBD-037 | V4 | 机械臂抓取途中的低电量抢占策略 | **已冻结**：`MODE_ARM_ACTIVE` 臂耗电档位 + `GraspAction` 不可被低电量抢占；无急停打断边界（不建 ESTOP）；不改 V2 父树 / FSM / `task_state` | 否（已关闭） |
 | TBD-038 | V2 | 按需触发的时序参数（由「多路口流水线编排」重命名并收窄） | **已定案（V0.20 修订）**：运行时按需触发主模型、目标全程 D、**全程不订阅 `plan`**、被拒 cancel + 等 result 回调 + 同侧等待点重导航、**`T_retry = 10 s` 固定无 jitter**、事件驱动优先于轮询、申请带 ETA + `lease_ttl`；`REQUESTING` 收 `GRANTED` 零动作、仅 `WAITING` 获批才重发 D。实现期参数：`lease_ttl=180 s`、滞回 `0.10 m`、`T_retry=10 s`；生产值转 V3 实测。见 V2 分册 3.2.2 / 3.2.3 / 3.6 | 否（已关闭，数值转 V3） |
 | TBD-039 | V2 | AMR 侧几何加载与区域判据（由「路径求交」大幅缩小，V0.20 再修订） | 新建 `traffic_gate_loader` 读取独立 `traffic_gates.yaml` 的 4 点 `polygon` 与 `wait_poses{l1,l2}`（经 `MapInfo.traffic_gates_yaml` 下发）；`inside = point_in_poly(center, polygon)` 边沿检测 + 滞回、`entry_side` 锁存与同侧就近；**无 `plan` 订阅**。已实现：`traffic_gate_loader`、`TrafficGate` 边沿/滞回/`entry_side`、`map_tool` 6 条几何校验（第 6 条转 V3）。见 V2 分册 3.2.1.2 / 3.2.1.4、实现规格 §5.1 / §5.3 | 否（已关闭） |
 
