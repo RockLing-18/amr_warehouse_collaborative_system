@@ -8,9 +8,11 @@
     # ---- 节点侧参数 ----
     robot_prefix: "robot01_"          # launch 按 robot_id 覆盖；TF/帧前缀
     base_frame: ""                    # 空 = robot_prefix + "base_link"
-    image_topic: "wrist_camera/image_raw"
-    depth_topic: "wrist_camera/depth/image_raw"
-    camera_info_topic: "wrist_camera/camera_info"
+    # V1 实测（2026-12-30）：Gazebo 实际发布的是 sensor 名 wrist_camera_sensor/*
+    # （wrist_camera/* 无 publisher，仅被本节点订阅占位）
+    image_topic: "wrist_camera_sensor/image_raw"
+    depth_topic: "wrist_camera_sensor/depth/image_raw"
+    camera_info_topic: "wrist_camera_sensor/camera_info"
     service_name: "vision/estimate_pose"
     depth_scale: 0.0                  # 0=自动（uint16 按 mm×0.001，浮点按 m）；>0 强制乘该系数
     max_frame_age_ms: 500.0           # 最新帧时间戳与当前时刻差超过此值 → NO_FRAME
