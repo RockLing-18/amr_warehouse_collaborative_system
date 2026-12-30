@@ -42,7 +42,7 @@ def generate_launch_description():
             parameters=[
                 params_file,
                 {
-                    'robot_prefix': PythonExpression(["'", robot_id, "' + '_"]),
+                    'robot_prefix': PythonExpression(["'", robot_id, "' + '_'"]),
                     'use_sim_time': use_sim_time,
                 },
             ],
